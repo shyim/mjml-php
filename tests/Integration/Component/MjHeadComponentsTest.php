@@ -32,6 +32,15 @@ class MjHeadComponentsTest extends AbstractIntegrationTest
         self::assertStringContainsString('https://fonts.googleapis.com/css?family=Roboto', $html);
     }
 
+    public function testMjFontWithQueryAmpersandKeepsTheBody(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-head><mj-font name="Open Sans" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400&display=swap" /></mj-head><mj-body><mj-section><mj-column><mj-text font-family="Open Sans">Please confirm</mj-text></mj-column></mj-section></mj-body></mjml>');
+
+        self::assertStringContainsString('Please confirm', $html);
+        self::assertStringContainsString('family=Open+Sans:wght@400&display=swap', $html);
+        self::assertDoesNotMatchRegularExpression('/<body[^>]*>\s*<\/body>/', $html);
+    }
+
     public function testMjStyleAddsCustomCss(): void
     {
         $html = $this->renderMjml('<mjml><mj-head><mj-style>.custom-class { color: red; }</mj-style></mj-head><mj-body><mj-section><mj-column><mj-text>Content</mj-text></mj-column></mj-section></mj-body></mjml>');
