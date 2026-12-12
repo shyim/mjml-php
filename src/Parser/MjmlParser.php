@@ -65,8 +65,10 @@ final class MjmlParser
             return new Node(tagName: 'mjml', file: $filePath);
         }
 
-        // Pre-process: extract ending tag content before XML parsing
-        $mjml = $this->extractEndingTagContent($mjml);
+        // Pre-process: extract ending tag content before XML parsing.
+        // MJML authors write raw "&" in URLs. Escape those after extraction so
+        // loadXML() keeps the rest of the document instead of rejecting it.
+        $mjml = $this->escapeBareAmpersands($this->extractEndingTagContent($mjml));
 
         // Suppress XML errors and handle them ourselves.
         //
@@ -327,7 +329,7 @@ final class MjmlParser
      */
     private function parseIncludeContent(string $mjml, string $filePath): Node
     {
-        $mjml = $this->extractEndingTagContent($mjml);
+        $mjml = $this->escapeBareAmpersands($this->extractEndingTagContent($mjml));
 
         $collector = $this->libxmlErrors;
         $collector->start();
@@ -345,6 +347,42 @@ final class MjmlParser
         }
 
         return $this->domToNode($root, $filePath);
+    }
+
+    /**
+     * MJML is not strict XML: query strings use a raw "&". libxml treats that as
+     * an entity reference and, on failure, drops the whole document. Named,
+     * decimal and hexadecimal entities are left untouched. Comments and CDATA
+     * may contain a literal "&", so they are skipped.
+     */
+    private function escapeBareAmpersands(string $mjml): string
+    {
+        $parts = preg_split(
+            '/(<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>)/',
+            $mjml,
+            -1,
+            \PREG_SPLIT_DELIM_CAPTURE,
+        );
+
+        if ($parts === false) {
+            return $this->replaceBareAmpersands($mjml);
+        }
+
+        $escaped = '';
+        foreach ($parts as $index => $part) {
+            $escaped .= $index % 2 === 0 ? $this->replaceBareAmpersands($part) : $part;
+        }
+
+        return $escaped;
+    }
+
+    private function replaceBareAmpersands(string $value): string
+    {
+        return preg_replace(
+            '/&(?!(?:[A-Za-z][A-Za-z0-9]+|#[0-9]+|#x[0-9A-Fa-f]+);)/',
+            '&amp;',
+            $value,
+        ) ?? $value;
     }
 
     /**

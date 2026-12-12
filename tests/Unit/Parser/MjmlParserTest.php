@@ -779,12 +779,52 @@ final class MjmlParserTest extends TestCase
         $this->parser->parse('<mjml><mj-body><mj-section><mj-column><mj-text>Hi</mj-text></mj-column></mj-body></mjml>');
     }
 
-    public function testBareAmpersandInAttributeThrows(): void
+    public function testBareAmpersandInAttributeIsKept(): void
     {
-        $this->expectException(ParseException::class);
-        $this->expectExceptionMessageMatches('/EntityRef/');
+        $node = $this->parser->parse('<mjml><mj-body><mj-button href="https://example.com/?a=1&b=2">Go</mj-button></mj-body></mjml>');
 
-        $this->parser->parse('<mjml><mj-body><mj-button href="https://example.com/?a=1&b=2">Go</mj-button></mj-body></mjml>');
+        $button = $node->children[0]->children[0];
+        self::assertSame('mj-button', $button->tagName);
+        self::assertSame('https://example.com/?a=1&b=2', $button->attributes['href']);
+        self::assertStringContainsString('Go', $button->content);
+    }
+
+    public function testBareAmpersandInFontUrlKeepsTheBody(): void
+    {
+        $node = $this->parser->parse('<mjml><mj-head><mj-font name="Open Sans" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400&display=swap" /></mj-head><mj-body><mj-section><mj-column><mj-text>Hello</mj-text></mj-column></mj-section></mj-body></mjml>');
+
+        $head = $node->findFirstByTag('mj-head');
+        $body = $node->findFirstByTag('mj-body');
+        self::assertNotNull($head);
+        self::assertNotNull($body);
+
+        $font = $head->findFirstByTag('mj-font');
+        $text = $body->findFirstByTag('mj-section')?->findFirstByTag('mj-column')?->findFirstByTag('mj-text');
+
+        self::assertNotNull($font);
+        self::assertNotNull($text);
+        self::assertSame(
+            'https://fonts.googleapis.com/css2?family=Open+Sans:wght@400&display=swap',
+            $font->attributes['href'],
+        );
+        self::assertSame('Hello', $text->content);
+    }
+
+    public function testAmpersandInsideCommentStaysLiteral(): void
+    {
+        $node = $this->parser->parse('<mjml><!-- a & b --><mj-body><mj-text>Hello</mj-text></mj-body></mjml>');
+
+        $comment = null;
+        foreach ($node->children as $child) {
+            if ($child->tagName === 'mj-raw' && str_contains($child->content, '&')) {
+                $comment = $child;
+                break;
+            }
+        }
+
+        self::assertNotNull($comment);
+        self::assertSame('<!-- a & b -->', $comment->content);
+        self::assertSame('Hello', $node->findFirstByTag('mj-body')?->findFirstByTag('mj-text')?->content);
     }
 
     public function testRenderThrowsForMalformedMarkupInEveryValidationLevel(): void
