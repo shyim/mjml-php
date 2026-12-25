@@ -29,6 +29,11 @@ final class OutlookConditionalMergerTest extends TestCase
             "</div>\n              <!--[if mso | IE]>\n            </td>\n          <![endif]-->\n              <!--[if mso | IE]>\n        </tr>\n      <![endif]-->\n              <!--[if mso | IE]>\n                  </table>\n                <![endif]-->\n            </td>\n          </tr>\n        </tbody>\n      </table>\n    </div>\n    <!--[if mso | IE]>\n          </td>",
             "</div>\n              <!--[if mso | IE]></td></tr></table><![endif]-->\n            </td>\n          </tr>\n        </tbody>\n      </table>\n    </div>\n    <!--[if mso | IE]>\n          </td>",
         ];
+
+        yield 'negation conditional is not merged with following mso conditional' => [
+            '<!--[if !mso]><!--><div>a</div><!--<![endif]--><!--[if mso | IE]><div>b</div><![endif]-->',
+            '<!--[if !mso]><!--><div>a</div><!--<![endif]--><!--[if mso | IE]><div>b</div><![endif]-->',
+        ];
     }
 
     #[DataProvider('mergeProvider')]

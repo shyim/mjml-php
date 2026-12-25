@@ -36,9 +36,10 @@ final class OutlookConditionalMerger
             $html,
         ) ?? $html;
 
-        // Step 2: Merge adjacent conditional blocks separated only by whitespace
+        // Step 2: Merge adjacent conditional blocks separated only by whitespace.
+        // Do not merge negation conditionals (<!--<![endif]-->) as that leaves an unclosed <!-- comment.
         $html = preg_replace(
-            '/<!\[endif]-->\s*?<!--\[if mso \| IE]>/m',
+            '/(?<!<!--)<!\[endif]-->\s*?<!--\[if mso \| IE]>/m',
             '',
             $html,
         ) ?? $html;

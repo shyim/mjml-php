@@ -125,7 +125,7 @@ final class MjNavbar extends BodyComponent
     {
         $labelKey = bin2hex(random_bytes(8));
 
-        return '<!--[if !mso | IE]><!-->'
+        return '<!--[if !mso]><!-->'
             . '<input type="checkbox" id="' . $labelKey . '" class="mj-menu-checkbox" style="display:none !important; max-height:0; visibility:hidden;" />'
             . '<!--<![endif]-->'
             . '<div'
