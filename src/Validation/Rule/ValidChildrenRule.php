@@ -13,9 +13,15 @@ use MjmlPHP\Validation\ValidationError;
  */
 final class ValidChildrenRule implements ValidationRuleInterface
 {
+    /** Wildcard dependency entry that allows any registered child tag */
+    private const WILDCARD = '*';
+
     /** @var array<string, list<string>>|null Cached reverse lookup: childTag => valid parent tags */
     private ?array $parentCache = null;
     private ?ComponentRegistry $cachedRegistry = null;
+
+    /** @var list<string> Parents that allow any child tag */
+    private array $wildcardParents = [];
 
     public function validate(Node $node, ComponentRegistry $registry): ?array
     {
@@ -42,7 +48,10 @@ final class ValidChildrenRule implements ValidationRuleInterface
                 continue;
             }
 
-            if (!\in_array($child->tagName, $allowedChildren, true)) {
+            if (
+                !\in_array($child->tagName, $allowedChildren, true)
+                && !\in_array(self::WILDCARD, $allowedChildren, true)
+            ) {
                 // Find which parents actually allow this child
                 $validParents = $this->findValidParents($child->tagName, $registry);
 
@@ -72,13 +81,21 @@ final class ValidChildrenRule implements ValidationRuleInterface
         // Build the reverse-lookup cache once per registry instance
         if ($this->parentCache === null || $this->cachedRegistry !== $registry) {
             $this->parentCache = [];
+            $this->wildcardParents = [];
             $this->cachedRegistry = $registry;
 
             foreach ($registry->getTagNames() as $tagName) {
                 $allowed = $registry->getAllowedChildren($tagName);
 
                 if ($allowed !== null) {
+                    if (\in_array(self::WILDCARD, $allowed, true)) {
+                        $this->wildcardParents[] = $tagName;
+                    }
+
                     foreach ($allowed as $allowedChild) {
+                        if ($allowedChild === self::WILDCARD) {
+                            continue;
+                        }
                         $this->parentCache[$allowedChild][] = $tagName;
                     }
                 }
@@ -88,11 +105,14 @@ final class ValidChildrenRule implements ValidationRuleInterface
             $mjmlChildren = $registry->getAllowedChildren('mjml');
             if ($mjmlChildren !== null) {
                 foreach ($mjmlChildren as $allowedChild) {
+                    if ($allowedChild === self::WILDCARD) {
+                        continue;
+                    }
                     $this->parentCache[$allowedChild][] = 'mjml';
                 }
             }
         }
 
-        return $this->parentCache[$childTag] ?? [];
+        return array_merge($this->wildcardParents, $this->parentCache[$childTag] ?? []);
     }
 }

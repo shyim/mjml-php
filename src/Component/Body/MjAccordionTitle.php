@@ -25,8 +25,6 @@ final class MjAccordionTitle extends BodyComponent
             'color' => 'color',
             'font-size' => 'unit(px)',
             'font-family' => 'string',
-            'element-font-family' => 'string',
-            'accordion-font-family' => 'string',
             'font-weight' => 'string',
             'padding-bottom' => 'unit(px,%)',
             'padding-left' => 'unit(px,%)',
@@ -34,15 +32,6 @@ final class MjAccordionTitle extends BodyComponent
             'padding-top' => 'unit(px,%)',
             'padding' => 'unit(px,%){1,4}',
             'css-class' => 'string',
-            'border' => 'string',
-            'icon-align' => 'enum(top,middle,bottom)',
-            'icon-width' => 'unit(px,%)',
-            'icon-height' => 'unit(px,%)',
-            'icon-wrapped-url' => 'string',
-            'icon-wrapped-alt' => 'string',
-            'icon-unwrapped-url' => 'string',
-            'icon-unwrapped-alt' => 'string',
-            'icon-position' => 'enum(left,right)',
         ];
     }
 

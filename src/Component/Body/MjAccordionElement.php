@@ -19,7 +19,6 @@ final class MjAccordionElement extends BodyComponent
             'background-color' => 'color',
             'border' => 'string',
             'font-family' => 'string',
-            'accordion-font-family' => 'string',
             'icon-align' => 'enum(top,middle,bottom)',
             'icon-width' => 'unit(px,%)',
             'icon-height' => 'unit(px,%)',
