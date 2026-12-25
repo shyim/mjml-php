@@ -52,9 +52,11 @@ abstract class AbstractComponent implements ComponentInterface
         $parser = new MjmlParser($this->registry);
         $node = $parser->parse("<fragment>{$mjml}</fragment>");
 
+        $childContext = $this->renderContext->withParentMjClass($this->getNextParentMjClass());
+
         $output = '';
         foreach ($node->children as $child) {
-            $output .= $this->processNode($child);
+            $output .= $this->processNode($child, $childContext);
         }
 
         return $output;
@@ -63,7 +65,7 @@ abstract class AbstractComponent implements ComponentInterface
     /**
      * Process a single Node into rendered HTML.
      */
-    protected function processNode(Node $node): string
+    protected function processNode(Node $node, ?RenderContext $renderContext = null): string
     {
         $componentClass = $this->registry->get($node->tagName);
 
@@ -74,7 +76,7 @@ abstract class AbstractComponent implements ComponentInterface
         $component = new $componentClass(
             $node,
             $this->globalContext,
-            $this->renderContext,
+            $renderContext ?? $this->renderContext,
             $this->registry,
         );
 
@@ -88,6 +90,15 @@ abstract class AbstractComponent implements ComponentInterface
         }
 
         return '';
+    }
+
+    /**
+     * The mj-class chain that descendant components inherit from this node.
+     * A node's own mj-class replaces the inherited chain, matching mjml-core.
+     */
+    protected function getNextParentMjClass(): string
+    {
+        return $this->node->attributes['mj-class'] ?? $this->renderContext->parentMjClass;
     }
 
     /**
@@ -113,35 +124,43 @@ abstract class AbstractComponent implements ComponentInterface
             $attrs = array_merge($attrs, $defaultAttributes[$componentName]);
         }
 
-        // Apply mj-class attributes
+        // Apply mj-class attributes declared on this node
         $mjClass = $this->node->attributes['mj-class'] ?? null;
         if ($mjClass !== null) {
+            $classes = $this->globalContext->getClasses();
+
             foreach (explode(' ', $mjClass) as $className) {
                 $className = trim($className);
-                if ($className === '') {
+                if ($className === '' || !isset($classes[$className])) {
                     continue;
                 }
 
-                // Direct class attributes (from mj-class tag's own attributes)
-                $classes = $this->globalContext->getClasses();
-                if (isset($classes[$className])) {
-                    $classValues = $classes[$className];
+                $classValues = $classes[$className];
 
-                    // Merge css-class values instead of overwriting
-                    if (isset($attrs['css-class'], $classValues['css-class'])) {
-                        $classValues['css-class'] = $attrs['css-class'] . ' ' . $classValues['css-class'];
-                    }
-
-                    $attrs = array_merge($attrs, $classValues);
+                // Merge css-class values instead of overwriting
+                if (isset($attrs['css-class'], $classValues['css-class'])) {
+                    $classValues['css-class'] = $attrs['css-class'] . ' ' . $classValues['css-class'];
                 }
 
-                // Class-level defaults for all components
-                $classesDefault = $this->globalContext->getClassesDefault();
+                $attrs = array_merge($attrs, $classValues);
+            }
+        }
+
+        // Apply descendant defaults inherited from ancestor mj-class values
+        $parentMjClass = $this->renderContext->parentMjClass;
+        if (trim($parentMjClass) !== '') {
+            $classesDefault = $this->globalContext->getClassesDefault();
+
+            foreach (explode(' ', $parentMjClass) as $className) {
+                $className = trim($className);
+                if ($className === '' || !isset($classesDefault[$className])) {
+                    continue;
+                }
+
                 if (isset($classesDefault[$className]['mj-all'])) {
                     $attrs = array_merge($attrs, $classesDefault[$className]['mj-all']);
                 }
 
-                // Class-level defaults for this component
                 if (isset($classesDefault[$className][$componentName])) {
                     $attrs = array_merge($attrs, $classesDefault[$className][$componentName]);
                 }

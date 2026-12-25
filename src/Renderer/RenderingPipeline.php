@@ -120,11 +120,6 @@ final class RenderingPipeline
 
         $globalContext->setBeforeDoctype($rawBeforeDoctype);
 
-        // Get background color from body
-        if ($bodyNode !== null) {
-            $globalContext->setBackgroundColor($bodyNode->attributes['background-color'] ?? '');
-        }
-
         // 8. Apply HTML attributes via post-processing
         $htmlAttributes = $globalContext->getHtmlAttributes();
         if ($htmlAttributes !== []) {
