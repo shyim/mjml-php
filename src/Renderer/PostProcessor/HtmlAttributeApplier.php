@@ -42,6 +42,16 @@ final class HtmlAttributeApplier
         $doc->loadHTML($wrappedHtml, \LIBXML_HTML_NOIMPLIED | \LIBXML_HTML_NODEFDTD | \LIBXML_NONET);
         $libxml->collect(restorePrevious: true);
 
+        // Newer libxml2 versions turn the XML declaration into a comment node,
+        // which saveHTML() would otherwise emit as `<!--?xml encoding="UTF-8"-->`.
+        foreach (iterator_to_array($doc->childNodes) as $child) {
+            if ($child instanceof \DOMProcessingInstruction && $child->target === 'xml') {
+                $doc->removeChild($child);
+            } elseif ($child instanceof \DOMComment && str_contains($child->data, '?xml encoding="UTF-8"')) {
+                $doc->removeChild($child);
+            }
+        }
+
         $xpath = new \DOMXPath($doc);
 
         foreach ($htmlAttributes as $selector => $attributes) {
@@ -79,7 +89,11 @@ final class HtmlAttributeApplier
         }
 
         // Remove the XML encoding declaration we added
-        $result = str_replace('<?xml encoding="UTF-8">', '', $result);
+        $result = str_replace(
+            ['<?xml encoding="UTF-8">', '<!--?xml encoding="UTF-8"-->'],
+            '',
+            $result,
+        );
 
         // DOMDocument wraps content in html/body tags when using loadHTML,
         // so we need to extract just the inner content
