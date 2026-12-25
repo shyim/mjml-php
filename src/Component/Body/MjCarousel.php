@@ -371,7 +371,7 @@ final class MjCarousel extends BodyComponent
             attributes: ['border-radius' => $this->getAttribute('border-radius') ?? ''],
         );
 
-        return '<!--[if mso | IE]>' . $firstChildHtml . '<![endif]-->';
+        return '<!--[if mso]>' . $firstChildHtml . '<![endif]-->';
     }
 
     public function render(): string
@@ -394,7 +394,7 @@ final class MjCarousel extends BodyComponent
             . '</div></div>';
 
         // Wrap in mso conditional (negated — hide from mso)
-        return '<!--[if !mso | IE]><!-->' . $innerHtml . '<!--<![endif]-->'
+        return '<!--[if !mso]><!-->' . $innerHtml . '<!--<![endif]-->'
             . $this->renderFallback();
     }
 }

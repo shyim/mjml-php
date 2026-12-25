@@ -44,4 +44,14 @@ class MjNavbarTest extends AbstractIntegrationTest
         self::assertStringContainsString('mj-menu-icon-open', $html);
         self::assertStringContainsString('mj-menu-icon-close', $html);
     }
+
+    public function testHamburgerCheckboxUsesMsoNegationConditional(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-body><mj-section><mj-column><mj-navbar hamburger="hamburger"><mj-navbar-link href="https://example.com">Link</mj-navbar-link></mj-navbar></mj-column></mj-section></mj-body></mjml>');
+
+        self::assertStringContainsString('<!--[if !mso]><!--><input type="checkbox" id="', $html);
+        self::assertStringContainsString('class="mj-menu-checkbox"', $html);
+        self::assertStringContainsString('<!--<![endif]--><div class="mj-menu-trigger"', $html);
+        self::assertStringNotContainsString('<!--[if !mso | IE]>', $html);
+    }
 }
