@@ -49,6 +49,21 @@ final class SkeletonTest extends TestCase
         yield 'with all style sources' => [$ctx, 3];
     }
 
+    public function testPreviewIsNotDoubleEscaped(): void
+    {
+        $context = new GlobalContext();
+        $context->setPreview('Preview &lt;text&gt; &amp; more');
+
+        $html = (new Skeleton())->build('', $context, new MjmlOptions());
+
+        self::assertStringContainsString(
+            '<div style="display:none;font-size:1px;color:#ffffff;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;">Preview &lt;text&gt; &amp; more</div>',
+            $html,
+        );
+        self::assertStringNotContainsString('&amp;lt;', $html);
+        self::assertStringNotContainsString('&amp;amp;', $html);
+    }
+
     #[DataProvider('styleCountProvider')]
     public function testCorrectNumberOfStyleTags(GlobalContext $context, int $expectedStyleCount): void
     {
