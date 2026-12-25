@@ -11,6 +11,7 @@ use MjmlPHP\Component\ComponentRegistry;
 use MjmlPHP\Component\HeadComponent;
 use MjmlPHP\Context\GlobalContext;
 use MjmlPHP\Context\RenderContext;
+use MjmlPHP\Helper\TemplateSyntax;
 use MjmlPHP\MjmlOptions;
 use MjmlPHP\MjmlResult;
 use MjmlPHP\Parser\MjmlParser;
@@ -54,7 +55,7 @@ final class RenderingPipeline
 
         if ($root === null) {
             $parser = new MjmlParser($this->registry, $this->options);
-            $root = $parser->parse($mjml, $this->options->filePath);
+            $root = $parser->parse($mjml, $this->options->actualPath ?? $this->options->filePath);
 
             if ($cacheKey !== null) {
                 $this->cache->set($cacheKey, $root);
@@ -133,8 +134,10 @@ final class RenderingPipeline
         }
 
         // 9. Wrap in HTML skeleton
-        $skeleton = new Skeleton();
-        $html = $skeleton->build($bodyContent, $globalContext, $this->options);
+        $skeleton = $this->options->skeleton;
+        $html = $skeleton !== null
+            ? $skeleton($bodyContent, $globalContext, $this->options)
+            : (new Skeleton())->build($bodyContent, $globalContext, $this->options);
 
         // After-body-rendered hooks
         foreach ($this->hooks as $hook) {
@@ -144,7 +147,7 @@ final class RenderingPipeline
         // 10. Inline CSS (only explicit inline styles, not <style> tag contents)
         $inlineStyles = $globalContext->getInlineStyles();
         if ($inlineStyles !== []) {
-            $html = CssInliner::inline($html, $inlineStyles);
+            $html = CssInliner::inline($html, $inlineStyles, $this->options->juiceOptions ?? []);
         }
 
         // 11. Merge Outlook conditionals (skip when the output contains none)
@@ -155,10 +158,38 @@ final class RenderingPipeline
         // 12. Clean up extra whitespace in output
         $html = $this->cleanOutput($html);
 
+        $syntaxes = TemplateSyntax::resolve($this->options->templateSyntax);
+
+        $shouldValidateStyles = false;
+        $sanitizeContext = '';
+        if ($this->options->sanitizeStyles) {
+            if ($this->options->minify) {
+                $shouldValidateStyles = HtmlMinifier::isCssMinifyEnabled($this->options->minifyOptions ?? []);
+                $sanitizeContext = 'CSS minification';
+            } elseif ($this->options->beautify) {
+                $shouldValidateStyles = true;
+                $sanitizeContext = 'beautification';
+            }
+        }
+
+        if ($shouldValidateStyles) {
+            TemplateSyntax::validateCssInHtml(
+                $html,
+                $syntaxes,
+                $this->options->allowMixedSyntax,
+                $sanitizeContext,
+            );
+        }
+
         if ($this->options->minify) {
-            $html = $this->minifyOutput($html);
+            $html = HtmlMinifier::minify(
+                $html,
+                $this->options->keepComments,
+                $this->options->minifyOptions ?? [],
+                $syntaxes,
+            );
         } elseif ($this->options->beautify) {
-            $html = $this->beautifyOutput($html);
+            $html = HtmlFormatter::beautify($html);
         }
 
         // After-post-process hooks
@@ -233,42 +264,6 @@ final class RenderingPipeline
         );
     }
 
-    private function minifyOutput(string $html): string
-    {
-        // Honor <!-- htmlmin:ignore --> as fence markers. Content between two
-        // markers passes through unminified; markers themselves are stripped.
-        return self::applyAcrossHtmlminFences(
-            $html,
-            fn(string $chunk): string => $this->minifyChunk($chunk),
-        );
-    }
-
-    private function minifyChunk(string $html): string
-    {
-        // Remove whitespace between tags outside protected regions
-        $html = self::transformOutsideProtectedRegions(
-            $html,
-            static fn(string $chunk): string => preg_replace('/>\s+</', '><', $chunk) ?? $chunk,
-        );
-
-        return trim($html);
-    }
-
-    private function beautifyOutput(string $html): string
-    {
-        return self::applyAcrossHtmlminFences(
-            $html,
-            static function (string $chunk): string {
-                $result = self::transformOutsideProtectedRegions(
-                    $chunk,
-                    static fn(string $inner): string => preg_replace('/>(?=<)/', ">\n", $inner) ?? $inner,
-                );
-
-                return trim($result) . "\n";
-            },
-        );
-    }
-
     /**
      * Apply $transform to regions of $html that are not inside <style>, <pre>,
      * <textarea>, or Outlook conditional comments. Protected regions are
@@ -278,7 +273,7 @@ final class RenderingPipeline
      */
     private static function transformOutsideProtectedRegions(string $html, callable $transform): string
     {
-        $pattern = '/(<style\b[^>]*>[\s\S]*?<\/style>|<pre\b[^>]*>[\s\S]*?<\/pre>|<textarea\b[^>]*>[\s\S]*?<\/textarea>|<!--\[if[\s\S]*?<!\[endif\]-->)/i';
+        $pattern = '/(<style\b[^>]*>[\s\S]*?<\/style\s*>|<pre\b[^>]*>[\s\S]*?<\/pre\s*>|<textarea\b[^>]*>[\s\S]*?<\/textarea\s*>|<!--\[if\s[^\]]*\]>(?!<!-->)[\s\S]*?<!\[endif\]-->)/i';
 
         $parts = preg_split($pattern, $html, -1, \PREG_SPLIT_DELIM_CAPTURE);
         if ($parts === false) {
@@ -293,35 +288,5 @@ final class RenderingPipeline
         }
 
         return $out;
-    }
-
-    /**
-     * Honor htmlmin:ignore markers as do-not-minify fences. Apply $transform
-     * to the regions outside fences; leave fenced regions untouched. The
-     * fence markers themselves are stripped from the output.
-     *
-     * @param callable(string): string $transform
-     */
-    private static function applyAcrossHtmlminFences(string $html, callable $transform): string
-    {
-        $marker = '/\s*<!--\s*htmlmin:ignore\s*-->\s*/i';
-        $segments = preg_split($marker, $html);
-
-        if ($segments === false || \count($segments) === 1) {
-            return $transform(self::stripHtmlminIgnoreMarkers($html));
-        }
-
-        $out = '';
-        foreach ($segments as $index => $segment) {
-            // Alternating segments: even = active (transform), odd = fenced (preserve)
-            $out .= $index % 2 === 0 ? $transform($segment) : $segment;
-        }
-
-        return $out;
-    }
-
-    private static function stripHtmlminIgnoreMarkers(string $html): string
-    {
-        return preg_replace('/\s*<!--\s*htmlmin:ignore\s*-->\s*/i', '', $html) ?? $html;
     }
 }

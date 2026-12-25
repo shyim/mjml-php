@@ -23,15 +23,20 @@ final class CssInliner
      * Inline CSS styles into HTML elements.
      *
      * Only inlines the explicitly passed CSS rules (like the JS "juice" library
-     * with applyStyleTags: false). Does NOT inline styles from <style> tags.
+     * with applyStyleTags: false). Does NOT inline styles from <style> tags
+     * unless `applyStyleTags` is enabled.
      *
      * @param list<string> $inlineStyles Extra CSS rules to inline
+     * @param array<string, mixed> $options Supported keys: `applyStyleTags` (bool), `removeStyleTags` (bool)
      */
-    public static function inline(string $html, array $inlineStyles): string
+    public static function inline(string $html, array $inlineStyles, array $options = []): string
     {
         if ($inlineStyles === []) {
             return $html;
         }
+
+        $applyStyleTags = (bool) ($options['applyStyleTags'] ?? false);
+        $removeStyleTags = (bool) ($options['removeStyleTags'] ?? false);
 
         $extraCss = implode('', $inlineStyles);
 
@@ -48,7 +53,9 @@ final class CssInliner
         $protected = self::stash($html, self::CONDITIONAL_COMMENT, 'COND', $placeholders);
 
         // Temporarily remove the remaining <style> tags so the inliner doesn't process them
-        $protected = self::stash($protected, self::STYLE_TAG, 'STYLE', $placeholders);
+        if (!$applyStyleTags) {
+            $protected = self::stash($protected, self::STYLE_TAG, 'STYLE', $placeholders);
+        }
 
         $inliner = new CssToInlineStyles();
         $result = $inliner->convert($protected, $extraCss);
@@ -57,6 +64,25 @@ final class CssInliner
         // order the placeholders are replaced in does not matter.
         foreach ($placeholders as $token => $original) {
             $result = str_replace($token, $original, $result);
+        }
+
+        if ($removeStyleTags) {
+            // Conditional comments may contain their own <style> (e.g. the
+            // Outlook group-fix reset); leave those untouched like juice does.
+            $conditionalPlaceholders = [];
+            $protectedResult = self::stash(
+                $result,
+                self::CONDITIONAL_COMMENT,
+                'CONDREMOVE',
+                $conditionalPlaceholders,
+            );
+            $protectedResult = preg_replace(self::STYLE_TAG, '', $protectedResult) ?? $protectedResult;
+
+            foreach ($conditionalPlaceholders as $token => $original) {
+                $protectedResult = str_replace($token, $original, $protectedResult);
+            }
+
+            $result = $protectedResult;
         }
 
         return $result;
