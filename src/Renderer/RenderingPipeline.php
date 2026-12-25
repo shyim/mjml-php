@@ -79,8 +79,14 @@ final class RenderingPipeline
 
         // 3. Initialize global context
         $globalContext = new GlobalContext();
-        $globalContext->setLanguage($this->options->language);
-        $globalContext->setDir($this->options->dir);
+
+        // Root <mjml> attributes take precedence over options/defaults.
+        $lang = $root->attributes['lang'] ?? '';
+        $dir = $root->attributes['dir'] ?? '';
+
+        $globalContext->setLanguage($lang !== '' ? $lang : $this->options->language);
+        $globalContext->setDir($dir !== '' ? $dir : $this->options->dir);
+        $globalContext->setForceOWADesktop(($root->attributes['owa'] ?? '') === 'desktop');
         $globalContext->setFonts($this->options->fonts);
 
         // 4. Find mj-head and mj-body nodes
