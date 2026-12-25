@@ -24,7 +24,6 @@ final class MjHero extends BodyComponent
             'background-height' => 'unit(px,%)',
             'background-position' => 'string',
             'border-radius' => 'string',
-            'container-background-color' => 'color',
             'inner-background-color' => 'color',
             'inner-padding' => 'unit(px,%){1,4}',
             'inner-padding-top' => 'unit(px,%)',
@@ -38,7 +37,6 @@ final class MjHero extends BodyComponent
             'padding-top' => 'unit(px,%)',
             'background-color' => 'color',
             'vertical-align' => 'enum(top,bottom,middle)',
-            'width' => 'unit(px,%)',
             'css-class' => 'string',
         ];
     }

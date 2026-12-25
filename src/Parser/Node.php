@@ -15,6 +15,7 @@ final class Node
     /**
      * @param array<string, string> $attributes
      * @param list<Node> $children
+     * @param list<array{type: string, params: array<string, string>}> $errors Parser-level errors (e.g. failed mj-include)
      */
     public function __construct(
         public readonly string $tagName,
@@ -24,6 +25,7 @@ final class Node
         public readonly int $line = 0,
         public readonly ?string $file = null,
         public ?Node $parent = null,
+        public array $errors = [],
     ) {}
 
     public function hasAttribute(string $name): bool

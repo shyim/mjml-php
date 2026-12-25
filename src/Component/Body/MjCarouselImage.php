@@ -28,13 +28,10 @@ final class MjCarouselImage extends BodyComponent
             'title' => 'string',
             'src' => 'string',
             'thumbnails-src' => 'string',
-            'thumbnails' => 'enum(visible,hidden,supported)',
             'border-radius' => 'string',
             'tb-border' => 'string',
             'tb-border-radius' => 'string',
-            'tb-width' => 'unit(px,%)',
             'css-class' => 'string',
-            'carouselId' => 'string',
         ];
     }
 
