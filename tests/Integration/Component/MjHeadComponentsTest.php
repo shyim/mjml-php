@@ -48,6 +48,36 @@ class MjHeadComponentsTest extends AbstractIntegrationTest
         self::assertStringContainsString('.custom-class { color: red; }', $html);
     }
 
+    public function testMjRawInsideHeadIsEmittedInsideHead(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-head><mj-raw><meta name="color-scheme" content="light dark"></mj-raw></mj-head><mj-body><mj-section><mj-column><mj-text>Hello</mj-text></mj-column></mj-section></mj-body></mjml>');
+
+        $headStart = strpos($html, '<head>');
+        $headEnd = strpos($html, '</head>');
+        $rawPos = strpos($html, '<meta name="color-scheme" content="light dark">');
+        $bodyPos = strpos($html, '<body');
+
+        self::assertNotFalse($headStart);
+        self::assertNotFalse($headEnd);
+        self::assertNotFalse($rawPos, 'mj-raw content should be emitted');
+        self::assertGreaterThan($headStart, $rawPos, 'mj-raw content should be after <head>');
+        self::assertLessThan($headEnd, $rawPos, 'mj-raw content should be before </head>');
+        self::assertNotFalse($bodyPos);
+        self::assertLessThan($bodyPos, $rawPos, 'mj-raw content should not be inside the body');
+    }
+
+    public function testMultipleMjRawElementsInsideHeadPreserveOrder(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-head><mj-raw><meta name="first" content="1"></mj-raw><mj-raw><link rel="stylesheet" href="custom.css"></mj-raw></mj-head><mj-body><mj-section><mj-column><mj-text>Hello</mj-text></mj-column></mj-section></mj-body></mjml>');
+
+        $firstPos = strpos($html, '<meta name="first" content="1">');
+        $secondPos = strpos($html, '<link rel="stylesheet" href="custom.css">');
+
+        self::assertNotFalse($firstPos);
+        self::assertNotFalse($secondPos);
+        self::assertLessThan($secondPos, $firstPos, 'mj-raw elements should keep their document order');
+    }
+
     public function testMjBreakpointChangesTheMediaQueryBreakpoint(): void
     {
         $html = $this->renderMjml('<mjml><mj-head><mj-breakpoint width="400px" /></mj-head><mj-body><mj-section><mj-column><mj-text>Content</mj-text></mj-column></mj-section></mj-body></mjml>');
