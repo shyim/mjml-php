@@ -357,13 +357,11 @@ class MjSection extends BodyComponent
     {
         $hasBackground = $this->hasBackground();
 
-        $divAttrs = ['style' => 'div'];
+        $divAttrs = [];
         if (!$this->isFullWidth()) {
-            $cssClass = $this->getAttribute('css-class');
-            if ($cssClass !== null) {
-                $divAttrs['class'] = $cssClass;
-            }
+            $divAttrs['class'] = $this->getAttribute('css-class');
         }
+        $divAttrs['style'] = 'div';
 
         $tableAttrs = [
             'align' => 'center',

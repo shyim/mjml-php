@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MjmlPHP\Component\Body;
 
 use MjmlPHP\Component\BodyComponent;
+use MjmlPHP\Renderer\ContentMarkers;
 use MjmlPHP\Helper\WidthParser;
 
 final class MjButton extends BodyComponent
@@ -175,7 +176,7 @@ final class MjButton extends BodyComponent
             'style' => 'td',
             'valign' => $this->getAttribute('vertical-align'),
         ]) . '><' . $tag . $this->htmlAttributes($tagAttrs) . '>'
-            . ' ' . $this->getContent() . ' '
+            . ' ' . ContentMarkers::noSpace($this->getContent()) . ' '
             . '</' . $tag . '></td></tr></tbody></table>';
     }
 }

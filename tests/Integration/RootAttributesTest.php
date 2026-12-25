@@ -67,7 +67,7 @@ final class RootAttributesTest extends AbstractIntegrationTest
         $html = $this->renderMjml('<mjml owa="desktop">' . self::BODY . '</mjml>');
 
         self::assertStringContainsString(
-            "<style type=\"text/css\">\n[owa] .mj-column-per-100 { width: 100% !important; max-width: 100%; }\n</style>",
+            "<style type=\"text/css\">\n[owa] .mj-column-per-100 { width:100% !important; max-width: 100%; }\n</style>",
             $html,
         );
     }

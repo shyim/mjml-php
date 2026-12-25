@@ -8,12 +8,13 @@ use PHPUnit\Framework\TestCase;
 use MjmlPHP\Mjml;
 use MjmlPHP\MjmlOptions;
 use MjmlPHP\Validation\ValidationLevel;
+use Symfony\Component\CssSelector\CssSelectorConverter;
 
 abstract class AbstractIntegrationTest extends TestCase
 {
-    protected function renderMjml(string $mjml): string
+    protected function renderMjml(string $mjml, ?MjmlOptions $options = null): string
     {
-        return Mjml::render($mjml, new MjmlOptions(
+        return Mjml::render($mjml, $options ?? new MjmlOptions(
             validationLevel: ValidationLevel::Skip,
         ))->html;
     }
@@ -24,13 +25,13 @@ abstract class AbstractIntegrationTest extends TestCase
      */
     protected function extractStyleValue(string $html, string $selector, string $property): ?string
     {
-        $nodes = $this->querySelectorAll($html, $selector);
+        $node = $this->querySelectorAll($html, $selector)->item(0);
 
-        if ($nodes->length === 0) {
+        if (!$node instanceof \DOMElement) {
             return null;
         }
 
-        $style = $nodes->item(0)?->attributes?->getNamedItem('style')?->nodeValue;
+        $style = $node->attributes->getNamedItem('style')?->nodeValue;
 
         if ($style === null) {
             return null;
@@ -44,29 +45,40 @@ abstract class AbstractIntegrationTest extends TestCase
      */
     protected function extractAttribute(string $html, string $selector, string $attribute): ?string
     {
-        $nodes = $this->querySelectorAll($html, $selector);
+        $node = $this->querySelectorAll($html, $selector)->item(0);
 
-        if ($nodes->length === 0) {
+        if (!$node instanceof \DOMElement) {
             return null;
         }
 
-        return $nodes->item(0)?->attributes?->getNamedItem($attribute)?->nodeValue;
+        return $node->attributes->getNamedItem($attribute)?->nodeValue;
     }
 
     /**
-     * Basic CSS selector to XPath conversion and query.
+     * Query the rendered HTML using a CSS selector (via symfony/css-selector).
+     *
+     * @return \DOMNodeList<\DOMNameSpaceNode|\DOMNode>
      */
     protected function querySelectorAll(string $html, string $selector): \DOMNodeList
     {
         $doc = new \DOMDocument();
-        @$doc->loadHTML($html, \LIBXML_HTML_NOIMPLIED | \LIBXML_HTML_NODEFDTD | \LIBXML_NOERROR);
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $doc->loadHTML($html, \LIBXML_HTML_NOIMPLIED | \LIBXML_HTML_NODEFDTD | \LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        if ($loaded === false) {
+            throw new \RuntimeException('Could not parse rendered HTML.');
+        }
+
         $xpath = new \DOMXPath($doc);
+        $result = $xpath->query((new CssSelectorConverter())->toXPath($selector));
 
-        $xpathQuery = $this->cssToXPath($selector);
+        if ($result === false) {
+            throw new \RuntimeException('Invalid CSS selector: ' . $selector);
+        }
 
-        $result = $xpath->query($xpathQuery);
-
-        return $result ?: new \DOMNodeList();
+        return $result;
     }
 
     /**
@@ -74,117 +86,18 @@ abstract class AbstractIntegrationTest extends TestCase
      */
     protected function extractCssProperty(string $style, string $property): ?string
     {
-        $needle = $property . ':';
-        $pos = strpos($style, $needle);
-
-        if ($pos === false) {
-            return null;
-        }
-
-        $start = $pos + strlen($needle);
-        $end = strpos($style, ';', $start);
-
-        if ($end === false) {
-            return trim(substr($style, $start));
-        }
-
-        return trim(substr($style, $start, $end - $start));
-    }
-
-    /**
-     * Convert a basic CSS selector to XPath.
-     * Supports: tag, .class, #id, >, combinators, :first-child, attribute selectors, commas.
-     */
-    protected function cssToXPath(string $css): string
-    {
-        // Handle comma-separated selectors
-        if (str_contains($css, ',')) {
-            $parts = array_map(fn(string $part) => $this->cssToXPath(trim($part)), explode(',', $css));
-            return implode(' | ', $parts);
-        }
-
-        $css = trim($css);
-
-        // Split by child combinator and descendant
-        $tokens = preg_split('/\s+/', $css);
-        if ($tokens === false) {
-            return '//' . $css;
-        }
-
-        $xpath = '';
-        $separator = '//';
-
-        foreach ($tokens as $token) {
-            if ($token === '>') {
-                $separator = '/';
+        foreach (explode(';', $style) as $declaration) {
+            $parts = explode(':', trim($declaration), 2);
+            if (\count($parts) !== 2) {
                 continue;
             }
 
-            $xpath .= $separator . $this->tokenToXPath($token);
-            $separator = '//';
-        }
-
-        return $xpath;
-    }
-
-    private function tokenToXPath(string $token): string
-    {
-        // Handle pseudo-selectors
-        $pseudo = '';
-        if (preg_match('/:first-child$/', $token, $m)) {
-            $pseudo = '[1]';
-            $token = substr($token, 0, -strlen(':first-child'));
-        }
-
-        // Handle attribute selectors like [attr=value]
-        $attrCondition = '';
-        if (preg_match('/\[([^\]]+)\]/', $token, $m)) {
-            $token = preg_replace('/\[([^\]]+)\]/', '', $token) ?? $token;
-            $attrParts = explode('=', $m[1], 2);
-            if (count($attrParts) === 2) {
-                $attrCondition = '[@' . $attrParts[0] . '=' . $attrParts[1] . ']';
-            } else {
-                $attrCondition = '[@' . $attrParts[0] . ']';
+            if (trim($parts[0]) === $property) {
+                return trim($parts[1]);
             }
         }
 
-        // Parse tag.class#id combinations
-        $tag = '*';
-        $conditions = [];
-
-        // Extract tag name
-        if (preg_match('/^([a-zA-Z][a-zA-Z0-9]*)/', $token, $m)) {
-            $tag = $m[1];
-            $token = substr($token, strlen($m[1]));
-        }
-
-        // Extract classes
-        if (preg_match_all('/\.([a-zA-Z0-9_-]+)/', $token, $m)) {
-            foreach ($m[1] as $class) {
-                $conditions[] = 'contains(concat(" ", normalize-space(@class), " "), " ' . $class . ' ")';
-            }
-        }
-
-        // Extract ID
-        if (preg_match('/#([a-zA-Z0-9_-]+)/', $token, $m)) {
-            $conditions[] = '@id="' . $m[1] . '"';
-        }
-
-        $result = $tag;
-        if ($conditions || $attrCondition) {
-            $allConditions = [];
-            if ($conditions) {
-                $allConditions = $conditions;
-            }
-            if ($attrCondition) {
-                $result .= $attrCondition;
-            }
-            if ($allConditions) {
-                $result .= '[' . implode(' and ', $allConditions) . ']';
-            }
-        }
-
-        return $result . $pseudo;
+        return null;
     }
 
     /**
@@ -199,7 +112,7 @@ abstract class AbstractIntegrationTest extends TestCase
 
         for ($i = 0; $i < $nodes->length; $i++) {
             $node = $nodes->item($i);
-            $style = $node?->attributes?->getNamedItem('style')?->nodeValue;
+            $style = $node instanceof \DOMElement ? $node->attributes->getNamedItem('style')?->nodeValue : null;
 
             if ($style === null) {
                 $values[] = null;
@@ -224,7 +137,7 @@ abstract class AbstractIntegrationTest extends TestCase
 
         for ($i = 0; $i < $nodes->length; $i++) {
             $node = $nodes->item($i);
-            $values[] = $node?->attributes?->getNamedItem($attribute)?->nodeValue;
+            $values[] = $node instanceof \DOMElement ? $node->attributes->getNamedItem($attribute)?->nodeValue : null;
         }
 
         return $values;

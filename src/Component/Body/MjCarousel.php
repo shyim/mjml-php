@@ -157,7 +157,7 @@ final class MjCarousel extends BodyComponent
             $prevSelectors[] = ".mj-carousel-{$carouselId}-radio-" . ($i + 1) . ":checked {$repeatStr2}+ .mj-carousel-content .mj-carousel-previous-{$prevIdx}";
 
             $thumbSelectedSelectors[] = ".mj-carousel-{$carouselId}-radio-" . ($i + 1) . ":checked {$repeatStr2}+ .mj-carousel-content .mj-carousel-{$carouselId}-thumbnail-" . ($i + 1);
-            $thumbDisplaySelectors[] = ".mj-carousel-{$carouselId}-radio-" . ($i + 1) . ":checked {$repeatStr2}+ .mj-carousel-content .mj-carousel-{$carouselId}-thumbnail";
+            $thumbDisplaySelectors[] = ".mj-carousel-{$carouselId}-radio-" . ($i + 1) . ":checked {$repeatStr2}+ .mj-carousel-content .mj-carousel-{$carouselId}-thumbnail\n          ";
 
             $thumbHoverRepeat = str_repeat('+ * ', $length - $i - 1);
             $thumbHoverHideSelectors[] = ".mj-carousel-{$carouselId}-thumbnail:hover {$thumbHoverRepeat}+ .mj-carousel-main .mj-carousel-image";
@@ -201,8 +201,8 @@ final class MjCarousel extends BodyComponent
 
     .mj-carousel-previous-icons,
     .mj-carousel-next-icons,
-    " . implode(",\n    ", $nextSelectors) . ",
-    " . implode(",\n    ", $prevSelectors) . " {
+    " . implode(',', $nextSelectors) . ",
+    " . implode(',', $prevSelectors) . " {
       display: block !important;
     }
 

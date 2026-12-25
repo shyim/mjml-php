@@ -15,3 +15,6 @@
 class="my-social-element"
 height:40px;
 Facebook
+
+--HTML-NOT--
+height="40"

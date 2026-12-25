@@ -155,10 +155,11 @@ final class MjImage extends BodyComponent
             $lowerBreakpoint = ((int) $m[1] - 1) . 'px';
         }
 
-        return '@media only screen and (max-width:' . $lowerBreakpoint . ') {' . "\n"
-            . '  table.mj-full-width-mobile { width: 100% !important; }' . "\n"
-            . '  td.mj-full-width-mobile { width: auto !important; }' . "\n"
-            . '}';
+        return "\n    @media only screen and (max-width:{$lowerBreakpoint}) {\n"
+            . "      table.mj-full-width-mobile { width: 100% !important; }\n"
+            . "      td.mj-full-width-mobile { width: auto !important; }\n"
+            . "    }\n"
+            . "  ";
     }
 
     public function render(): string

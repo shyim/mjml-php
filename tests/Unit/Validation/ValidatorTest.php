@@ -45,7 +45,7 @@ final class ValidatorTest extends TestCase
 
         foreach ($messages as $message) {
             if (str_contains($message, $needle)) {
-                self::assertTrue(true);
+                self::assertStringContainsString($needle, $message);
 
                 return;
             }

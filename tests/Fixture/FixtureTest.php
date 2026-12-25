@@ -16,6 +16,10 @@ final class FixtureTest extends TestCase
     {
         $fixture = FixtureFile::fromFile($file);
 
+        if (!$fixture->hasAssertions()) {
+            self::fail('Fixture has no assertion sections: ' . $file);
+        }
+
         if ($fixture->hasErrors()) {
             try {
                 Mjml::render($fixture->mjml(), $fixture->options());

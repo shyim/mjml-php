@@ -43,4 +43,21 @@ class MjWrapperTest extends AbstractIntegrationTest
         // Outlook wrapper renders sections inside td elements with width attribute
         self::assertStringContainsString('width="600px"', $html);
     }
+
+    public function testWrapperGapAddsMarginOnlyBetweenChildSections(): void
+    {
+        $html = $this->renderMjml('
+        <mjml>
+          <mj-body>
+            <mj-wrapper gap="20px" background-color="#000">
+              <mj-section css-class="my-section"><mj-column><mj-text>Section 1</mj-text></mj-column></mj-section>
+              <mj-section css-class="my-section"><mj-column><mj-text>Section 2</mj-text></mj-column></mj-section>
+              <mj-section css-class="my-section"><mj-column><mj-text>Section 3</mj-text></mj-column></mj-section>
+            </mj-wrapper>
+          </mj-body>
+        </mjml>');
+
+        $marginTopValues = $this->collectStyleValues($html, '.my-section', 'margin-top');
+        self::assertSame([null, '20px', '20px'], $marginTopValues);
+    }
 }

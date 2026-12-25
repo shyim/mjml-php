@@ -52,21 +52,20 @@ final class Fonts
 
         $links = '';
         foreach ($toImport as $url) {
-            $links .= "      <link href=\"{$url}\" rel=\"stylesheet\" type=\"text/css\">\n";
+            $links .= "        <link href=\"{$url}\" rel=\"stylesheet\" type=\"text/css\">\n";
         }
 
         $imports = '';
         foreach ($toImport as $url) {
-            $imports .= "        @import url({$url});\n";
+            $imports .= "          @import url({$url});\n";
         }
 
-        return <<<HTML
-    <!--[if !mso]><!-->
-{$links}      <style type="text/css">
-{$imports}
-      </style>
-    <!--<![endif]-->
-HTML;
+        return "    <!--[if !mso]><!-->\n"
+            . "{$links}"
+            . "        <style type=\"text/css\">\n"
+            . "{$imports}"
+            . "        </style>\n"
+            . "    <!--<![endif]-->";
     }
 
     /**

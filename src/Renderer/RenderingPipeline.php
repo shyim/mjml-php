@@ -16,6 +16,7 @@ use MjmlPHP\MjmlOptions;
 use MjmlPHP\MjmlResult;
 use MjmlPHP\Parser\MjmlParser;
 use MjmlPHP\Parser\Node;
+use MjmlPHP\Renderer\HtmlSpacingNormalizer;
 use MjmlPHP\Renderer\PostProcessor\CssInliner;
 use MjmlPHP\Renderer\PostProcessor\HtmlAttributeApplier;
 use MjmlPHP\Renderer\PostProcessor\OutlookConditionalMerger;
@@ -46,19 +47,24 @@ final class RenderingPipeline
         }
 
         // 1. Parse MJML string to Node tree (with optional caching)
-        $cacheKey = $this->cache !== null ? ArrayCache::hashKey($mjml) : null;
+        $cache = $this->cache;
+        $cacheKey = $cache !== null ? $this->buildCacheKey($mjml) : '';
         $root = null;
 
-        if ($cacheKey !== null) {
-            $root = $this->cache->get($cacheKey);
+        if ($cache !== null) {
+            $cached = $cache->get($cacheKey);
+            if ($cached !== null) {
+                // Hooks below may mutate the tree; never hand out the cached instance.
+                $root = $cached->cloneTree();
+            }
         }
 
         if ($root === null) {
             $parser = new MjmlParser($this->registry, $this->options);
             $root = $parser->parse($mjml, $this->options->actualPath ?? $this->options->filePath);
 
-            if ($cacheKey !== null) {
-                $this->cache->set($cacheKey, $root);
+            if ($cache !== null) {
+                $cache->set($cacheKey, $root->cloneTree());
             }
         }
 
@@ -127,6 +133,12 @@ final class RenderingPipeline
 
         $globalContext->setBeforeDoctype($rawBeforeDoctype);
 
+        // 7. Resolve user-content markers and prepare body whitespace for minification
+        $minifyOptions = $this->options->minifyOptions ?? [];
+        $insertSpaces = $this->options->minify && HtmlMinifier::isWhitespaceCollapseEnabled($minifyOptions);
+        $bodyContent = HtmlSpacingNormalizer::prepare($bodyContent, $insertSpaces);
+        $bodyContent = OutlookConditionalMerger::minifyConditionalContent($bodyContent);
+
         // 8. Apply HTML attributes via post-processing
         $htmlAttributes = $globalContext->getHtmlAttributes();
         if ($htmlAttributes !== []) {
@@ -144,7 +156,7 @@ final class RenderingPipeline
             $html = $hook->afterBodyRendered($html);
         }
 
-        // 10. Inline CSS (only explicit inline styles, not <style> tag contents)
+        // 10. Inline CSS only when mj-style inline blocks exist, matching MJML's juice invocation
         $inlineStyles = $globalContext->getInlineStyles();
         if ($inlineStyles !== []) {
             $html = CssInliner::inline($html, $inlineStyles, $this->options->juiceOptions ?? []);
@@ -198,6 +210,37 @@ final class RenderingPipeline
         }
 
         return new MjmlResult(html: $html, ast: $root, errors: $validationErrors);
+    }
+
+    /**
+     * Key the parse cache on everything that influences parsing: the source,
+     * include settings, effective working directory, and the registry's
+     * ending/raw tag classification.
+     */
+    private function buildCacheKey(string $mjml): string
+    {
+        $tags = [];
+        foreach ($this->registry->getTagNames() as $tagName) {
+            $tags[$tagName] = [
+                $this->registry->isEndingTag($tagName),
+                $this->registry->isRawElement($tagName),
+            ];
+        }
+        ksort($tags);
+
+        $payload = serialize([
+            'v' => 1,
+            'mjml' => $mjml,
+            'ignoreIncludes' => $this->options->ignoreIncludes,
+            'keepComments' => $this->options->keepComments,
+            'includePath' => $this->options->includePath ?? [],
+            'filePath' => $this->options->filePath,
+            'actualPath' => $this->options->actualPath,
+            'cwd' => getcwd() ?: '.',
+            'tags' => $tags,
+        ]);
+
+        return ArrayCache::hashKey($payload);
     }
 
     private function processHead(Node $headNode, GlobalContext $globalContext): void

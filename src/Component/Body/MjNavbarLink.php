@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MjmlPHP\Component\Body;
 
 use MjmlPHP\Component\BodyComponent;
+use MjmlPHP\Renderer\ContentMarkers;
 
 final class MjNavbarLink extends BodyComponent
 {
@@ -107,7 +108,7 @@ final class MjNavbarLink extends BodyComponent
                 'style' => 'a',
             ])
             . '>'
-            . ' ' . $this->getContent() . ' '
+            . ' ' . ContentMarkers::noSpace($this->getContent()) . ' '
             . '</a>';
     }
 
@@ -122,7 +123,7 @@ final class MjNavbarLink extends BodyComponent
                 'style' => 'td',
                 'class' => $outlookClass,
             ])
-            . '>'
+            . ' >'
             . '<![endif]-->'
             . $this->renderContent()
             . '<!--[if mso | IE]>'

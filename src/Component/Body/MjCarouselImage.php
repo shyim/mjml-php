@@ -155,9 +155,9 @@ final class MjCarouselImage extends BodyComponent
 
         return '<div'
             . $this->htmlAttributes([
-                'class' => "mj-carousel-image mj-carousel-image-" . ($index + 1) . ($cssClass ? " {$cssClass}" : ''),
-                'style' => $styleName,
+                'class' => 'mj-carousel-image mj-carousel-image-' . ($index + 1) . " {$cssClass}",
             ])
-            . '>' . $content . '</div>';
+            . ' style="' . $this->styles($styleName) . '" >'
+            . $content . '</div>';
     }
 }

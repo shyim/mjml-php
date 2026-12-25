@@ -9,6 +9,18 @@ use MjmlPHP\Validation\ValidationLevel;
 
 final readonly class FixtureFile
 {
+    private const SUPPORTED_OPTIONS = [
+        'validationLevel',
+        'minify',
+        'beautify',
+        'keepComments',
+        'language',
+        'dir',
+        'filePath',
+        'ignoreIncludes',
+        'includePath',
+    ];
+
     /**
      * @param array<string, string> $sections
      */
@@ -44,20 +56,34 @@ final readonly class FixtureFile
         return isset($this->sections['EXCEPTION']);
     }
 
+    public function hasAssertions(): bool
+    {
+        foreach (['HTML', 'HTML-NOT', 'HTML-RAW', 'HTML-NOT-RAW', 'ERRORS', 'EXCEPTION'] as $section) {
+            if (isset($this->sections[$section]) && trim($this->sections[$section]) !== '') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * @return class-string<\Throwable>
      */
     public function expectedExceptionClass(): string
     {
-        $lines = $this->nonEmptyLines('EXCEPTION');
-        $firstLine = $lines[0] ?? '';
-        $class = str_contains($firstLine, '\\') ? $firstLine : '\\' . $firstLine;
+        $firstLine = $this->nonEmptyLines('EXCEPTION')[0] ?? '';
+        $class = $firstLine !== '' && str_contains($firstLine, '\\') ? $firstLine : '\\' . $firstLine;
 
-        if ($firstLine !== '' && class_exists($class) && is_a($class, \Throwable::class, true)) {
-            return $class;
+        if ($firstLine === '' || !class_exists($class) || !is_a($class, \Throwable::class, true)) {
+            throw new \RuntimeException(sprintf(
+                'Fixture %s has an invalid EXCEPTION section; expected a Throwable class name, got "%s".',
+                $this->path,
+                $firstLine,
+            ));
         }
 
-        return \Throwable::class;
+        return $class;
     }
 
     /**
@@ -70,10 +96,8 @@ final readonly class FixtureFile
             return [];
         }
 
-        $class = str_contains($lines[0], '\\') ? $lines[0] : '\\' . $lines[0];
-        if (class_exists($class) && is_a($class, \Throwable::class, true)) {
-            array_shift($lines);
-        }
+        $this->expectedExceptionClass();
+        array_shift($lines);
 
         return $lines;
     }
@@ -118,6 +142,16 @@ final readonly class FixtureFile
         $fixtureDir = dirname($this->path);
 
         $validationLevel = $options['validationLevel'] ?? ($this->hasErrors() ? 'strict' : 'skip');
+        try {
+            $validation = ValidationLevel::from($validationLevel);
+        } catch (\ValueError) {
+            throw new \RuntimeException(sprintf(
+                'Fixture %s has an invalid validationLevel "%s".',
+                $this->path,
+                $validationLevel,
+            ));
+        }
+
         $filePath = $options['filePath'] ?? null;
         if ($filePath !== null && !$this->isAbsolutePath($filePath)) {
             $filePath = $fixtureDir . DIRECTORY_SEPARATOR . $filePath;
@@ -138,16 +172,37 @@ final readonly class FixtureFile
         }
 
         return new MjmlOptions(
-            validationLevel: ValidationLevel::from($validationLevel),
-            minify: ($options['minify'] ?? 'false') === 'true',
-            beautify: ($options['beautify'] ?? 'false') === 'true',
-            keepComments: ($options['keepComments'] ?? 'true') === 'true',
+            validationLevel: $validation,
+            minify: $this->booleanOption($options, 'minify', false),
+            beautify: $this->booleanOption($options, 'beautify', false),
+            keepComments: $this->booleanOption($options, 'keepComments', true),
             language: $options['language'] ?? 'und',
             dir: $options['dir'] ?? 'auto',
             filePath: $filePath,
-            ignoreIncludes: ($options['ignoreIncludes'] ?? 'true') === 'true',
+            ignoreIncludes: $this->booleanOption($options, 'ignoreIncludes', true),
             includePath: $includePath,
         );
+    }
+
+    /**
+     * @param array<string, string> $options
+     */
+    private function booleanOption(array $options, string $key, bool $default): bool
+    {
+        if (!isset($options[$key])) {
+            return $default;
+        }
+
+        return match ($options[$key]) {
+            'true' => true,
+            'false' => false,
+            default => throw new \RuntimeException(sprintf(
+                'Fixture %s option "%s" must be "true" or "false", got "%s".',
+                $this->path,
+                $key,
+                $options[$key],
+            )),
+        };
     }
 
     private function requiredSection(string $name): string
@@ -176,7 +231,7 @@ final readonly class FixtureFile
         foreach ($lines as $line) {
             if (preg_match('/^--([A-Z0-9_-]+)--\s*$/', $line, $matches)) {
                 if ($current !== null) {
-                    $sections[$current] = trim(implode("\n", $buffer));
+                    $sections[$current] = implode("\n", $buffer);
                 }
 
                 $current = $matches[1];
@@ -190,23 +245,10 @@ final readonly class FixtureFile
         }
 
         if ($current !== null) {
-            $sections[$current] = trim(implode("\n", $buffer));
+            $sections[$current] = implode("\n", $buffer);
         }
 
-        if ($sections !== []) {
-            return $sections;
-        }
-
-        // Legacy shorthand format: MJML, delimiter line, expected HTML fragments.
-        $parts = preg_split('/^\s*----\s*$/m', $content, 2);
-        if ($parts !== false && count($parts) === 2) {
-            return [
-                'MJML' => trim($parts[0]),
-                'HTML' => trim($parts[1]),
-            ];
-        }
-
-        return [];
+        return $sections;
     }
 
     /**
@@ -240,7 +282,7 @@ final readonly class FixtureFile
             return null;
         }
 
-        return $this->sections[$section];
+        return rtrim($this->sections[$section], "\r\n");
     }
 
     /**
@@ -255,7 +297,17 @@ final readonly class FixtureFile
         $options = [];
         foreach ($this->nonEmptyLines('OPTIONS') as $line) {
             [$key, $value] = array_pad(explode(':', $line, 2), 2, '');
-            $options[trim($key)] = trim($value);
+            $key = trim($key);
+            if (!\in_array($key, self::SUPPORTED_OPTIONS, true)) {
+                throw new \RuntimeException(sprintf(
+                    'Fixture %s has unknown option "%s". Supported options: %s.',
+                    $this->path,
+                    $key,
+                    implode(', ', self::SUPPORTED_OPTIONS),
+                ));
+            }
+
+            $options[$key] = trim($value);
         }
 
         return $options;

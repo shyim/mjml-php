@@ -37,4 +37,26 @@ class MjGroupTest extends AbstractIntegrationTest
         $direction = $this->extractStyleValue($html, 'div.mj-outlook-group-fix', 'direction');
         self::assertSame('rtl', $direction);
     }
+
+    public function testGroupColumnsUseIntegerMobileWidthFallback(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-body><mj-section><mj-group>'
+            . '<mj-column><mj-text>A</mj-text></mj-column>'
+            . '<mj-column><mj-text>B</mj-text></mj-column>'
+            . '<mj-column><mj-text>C</mj-text></mj-column>'
+            . '</mj-group></mj-section></mj-body></mjml>');
+
+        self::assertStringContainsString('mj-column-per-33-333333333333336', $html);
+        self::assertStringContainsString('display:inline-block;vertical-align:top;width:33%', $html);
+        self::assertStringNotContainsString('width:33.33%', $html);
+    }
+
+    public function testGroupColumnsUsePreciseMobileWidthForPixelColumns(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-body><mj-section><mj-group>'
+            . '<mj-column width="100.5px"><mj-text>Half</mj-text></mj-column>'
+            . '</mj-group></mj-section></mj-body></mjml>');
+
+        self::assertStringContainsString('display:inline-block;vertical-align:top;width:16.75%', $html);
+    }
 }

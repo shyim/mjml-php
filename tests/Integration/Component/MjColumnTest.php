@@ -118,4 +118,17 @@ final class MjColumnTest extends AbstractIntegrationTest
         // background-color is applied to the inner table
         self::assertStringContainsString('background-color:#cccccc;', $html);
     }
+
+    public function testThreeAutoColumnsUseJavaScriptNumberPrecision(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-body><mj-section>'
+            . '<mj-column><mj-text>A</mj-text></mj-column>'
+            . '<mj-column><mj-text>B</mj-text></mj-column>'
+            . '<mj-column><mj-text>C</mj-text></mj-column>'
+            . '</mj-section></mj-body></mjml>');
+
+        self::assertStringContainsString('mj-column-per-33-333333333333336', $html);
+        self::assertStringContainsString('width:33.333333333333336% !important; max-width: 33.333333333333336%;', $html);
+        self::assertStringNotContainsString('mj-column-per-33-333333 ', $html);
+    }
 }

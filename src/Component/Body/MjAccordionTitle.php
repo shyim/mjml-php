@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MjmlPHP\Component\Body;
 
 use MjmlPHP\Component\BodyComponent;
+use MjmlPHP\Renderer\ContentMarkers;
 
 final class MjAccordionTitle extends BodyComponent
 {
@@ -78,9 +79,10 @@ final class MjAccordionTitle extends BodyComponent
 
     private function resolveFontFamily(): string
     {
-        $fontFamily = $this->getAttribute('font-family');
-        if ($fontFamily !== null) {
-            return $fontFamily;
+        // JS only honours an explicit attribute on the element itself here;
+        // mj-attributes defaults on the title/text are not inherited this way.
+        if (array_key_exists('font-family', $this->node->attributes)) {
+            return (string) $this->getAttribute('font-family');
         }
 
         $elementFontFamily = $this->getAttribute('element-font-family');
@@ -104,7 +106,7 @@ final class MjAccordionTitle extends BodyComponent
                 'style' => 'td',
             ])
             . '>'
-            . ' ' . $this->getContent() . ' '
+            . ' ' . ContentMarkers::noSpace($this->getContent()) . ' '
             . '</td>';
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MjmlPHP\Component\Body;
 
 use MjmlPHP\Component\BodyComponent;
+use MjmlPHP\Renderer\ContentMarkers;
 use MjmlPHP\Component\Data\SocialNetworks;
 
 final class MjSocialElement extends BodyComponent
@@ -220,10 +221,10 @@ final class MjSocialElement extends BodyComponent
                     'rel' => $this->getAttribute('rel'),
                     'target' => $this->getAttribute('target'),
                 ])
-                . '> ' . $content . ' </a>';
+                . '> ' . ContentMarkers::noSpace($content) . ' </a>';
         } else {
             $textHtml = '<span' . $this->htmlAttributes(['style' => 'text']) . '>'
-                . ' ' . $content . ' </span>';
+                . ' ' . ContentMarkers::noSpace($content) . ' </span>';
         }
 
         return '<td' . $this->htmlAttributes(['style' => 'tdText']) . '>'

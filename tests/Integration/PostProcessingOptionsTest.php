@@ -66,7 +66,7 @@ final class PostProcessingOptionsTest extends TestCase
             ],
         ))->html;
         self::assertStringContainsString(
-            '<div class="" style="color: red;">Hello   world</div>',
+            '<div class style="color: red;">Hello   world</div>',
             $raw,
         );
     }
