@@ -34,9 +34,28 @@ final class AttributeMerger
                 continue;
             }
 
+            if ($allowedAttributes[$name] === 'color' && \is_string($value)) {
+                $value = self::expandShorthandHexColor($value);
+            }
+
             $result[$name] = $value;
         }
 
         return $result;
+    }
+
+    /**
+     * Expand 3-digit shorthand hex colors (#abc) to 6-digit hex (#aabbcc),
+     * matching mjml-core's Color type normalization.
+     */
+    private static function expandShorthandHexColor(string $value): string
+    {
+        if (preg_match('/^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/', $value, $matches) !== 1) {
+            return $value;
+        }
+
+        return '#' . $matches[1] . $matches[1]
+            . $matches[2] . $matches[2]
+            . $matches[3] . $matches[3];
     }
 }
