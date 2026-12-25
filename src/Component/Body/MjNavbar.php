@@ -66,15 +66,15 @@ final class MjNavbar extends BodyComponent
         $lowerBreakpoint = ($bpValue - 1) . 'px';
 
         return "
-      noinput.mj-menu-checkbox { display: block !important; max-height: none !important; visibility: visible !important; }
+      noinput.mj-menu-checkbox { display:block!important; max-height:none!important; visibility:visible!important; }
 
       @media only screen and (max-width:{$lowerBreakpoint}) {
-        .mj-menu-checkbox[type=\"checkbox\"] ~ .mj-inline-links { display: none !important; }
+        .mj-menu-checkbox[type=\"checkbox\"] ~ .mj-inline-links { display:none!important; }
         .mj-menu-checkbox[type=\"checkbox\"]:checked ~ .mj-inline-links,
-        .mj-menu-checkbox[type=\"checkbox\"] ~ .mj-menu-trigger { display: block !important; max-width: none !important; max-height: none !important; font-size: inherit !important; }
-        .mj-menu-checkbox[type=\"checkbox\"] ~ .mj-inline-links > a { display: block !important; }
-        .mj-menu-checkbox[type=\"checkbox\"]:checked ~ .mj-menu-trigger .mj-menu-icon-close { display: block !important; }
-        .mj-menu-checkbox[type=\"checkbox\"]:checked ~ .mj-menu-trigger .mj-menu-icon-open { display: none !important; }
+        .mj-menu-checkbox[type=\"checkbox\"] ~ .mj-menu-trigger { display:block!important; max-width:none!important; max-height:none!important; font-size:inherit!important; }
+        .mj-menu-checkbox[type=\"checkbox\"] ~ .mj-inline-links > a { display:block!important; }
+        .mj-menu-checkbox[type=\"checkbox\"]:checked ~ .mj-menu-trigger .mj-menu-icon-close { display:block!important; }
+        .mj-menu-checkbox[type=\"checkbox\"]:checked ~ .mj-menu-trigger .mj-menu-icon-open { display:none!important; }
       }
     ";
     }
@@ -147,13 +147,13 @@ final class MjNavbar extends BodyComponent
                 'class' => 'mj-menu-icon-open',
                 'style' => 'icoOpen',
             ])
-            . '>' . ($this->getAttribute('ico-open') ?? '&#9776;') . '</span>'
+            . '> ' . ($this->getAttribute('ico-open') ?? '&#9776;') . ' </span>'
             . '<span'
             . $this->htmlAttributes([
                 'class' => 'mj-menu-icon-close',
                 'style' => 'icoClose',
             ])
-            . '>' . ($this->getAttribute('ico-close') ?? '&#8855;') . '</span>'
+            . '> ' . ($this->getAttribute('ico-close') ?? '&#8855;') . ' </span>'
             . '</label>'
             . '</div>';
     }
@@ -161,7 +161,7 @@ final class MjNavbar extends BodyComponent
     public function render(): string
     {
         // Register head style (always, matching JS behavior)
-        $this->globalContext->addComponentHeadStyle(fn() => $this->getComponentHeadStyle());
+        $this->globalContext->addHeadStyle('mj-navbar', fn() => $this->getComponentHeadStyle());
 
         $align = $this->getAttribute('align') ?? 'center';
 

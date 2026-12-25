@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MjmlPHP\Component\Body;
 
 use MjmlPHP\Component\BodyComponent;
+use MjmlPHP\Renderer\ContentMarkers;
 
 final class MjText extends BodyComponent
 {
@@ -76,7 +77,7 @@ final class MjText extends BodyComponent
 
     private function renderContent(): string
     {
-        return '<div' . $this->htmlAttributes(['style' => 'text']) . '>' . $this->getContent() . '</div>';
+        return '<div' . $this->htmlAttributes(['style' => 'text']) . '>' . ContentMarkers::noSpace($this->getContent()) . '</div>';
     }
 
     public function render(): string

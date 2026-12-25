@@ -25,7 +25,11 @@ final class ArrayCache implements NodeCacheInterface
 
     public function __construct(
         private readonly int $maxItems = 100,
-    ) {}
+    ) {
+        if ($maxItems < 1) {
+            throw new \InvalidArgumentException('maxItems must be at least 1.');
+        }
+    }
 
     public function get(string $key): ?Node
     {
@@ -54,6 +58,8 @@ final class ArrayCache implements NodeCacheInterface
         }
 
         $this->items[$key] = $node;
+        // Re-insert so an updated key becomes the most recently used entry.
+        unset($this->accessOrder[$key]);
         $this->accessOrder[$key] = true;
     }
 

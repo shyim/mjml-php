@@ -9,6 +9,9 @@ use MjmlPHP\MjmlOptions;
 
 final class MjmlParser
 {
+    /** Placeholder used to keep entity references literal across DOMDocument::loadXML. */
+    private const ENTITY_SENTINEL = "\u{E000}";
+
     /** @var list<string> Stack for circular include detection */
     private array $includeStack = [];
 
@@ -68,7 +71,9 @@ final class MjmlParser
         // Pre-process: extract ending tag content before XML parsing.
         // MJML authors write raw "&" in URLs. Escape those after extraction so
         // loadXML() keeps the rest of the document instead of rejecting it.
-        $mjml = $this->escapeBareAmpersands($this->extractEndingTagContent($mjml));
+        $mjml = $this->extractEndingTagContent($mjml);
+        $mjml = $this->protectEntities($mjml);
+        $mjml = $this->escapeBareAmpersands($mjml);
 
         // Suppress XML errors and handle them ourselves.
         //
@@ -85,6 +90,8 @@ final class MjmlParser
 
         $collector->collect(restorePrevious: true);
         $this->assertReadable($filePath);
+
+        $this->restoreEntities($doc);
 
         $root = $doc->documentElement;
 
@@ -151,6 +158,7 @@ final class MjmlParser
                     content: '<!--' . $child->textContent . '-->',
                     line: $child->getLineNo(),
                     file: $filePath,
+                    isComment: true,
                 );
             }
         }
@@ -347,7 +355,9 @@ final class MjmlParser
      */
     private function parseIncludeContent(string $mjml, string $filePath): Node
     {
-        $mjml = $this->escapeBareAmpersands($this->extractEndingTagContent($mjml));
+        $mjml = $this->extractEndingTagContent($mjml);
+        $mjml = $this->protectEntities($mjml);
+        $mjml = $this->escapeBareAmpersands($mjml);
 
         $collector = $this->libxmlErrors;
         $collector->start();
@@ -358,6 +368,8 @@ final class MjmlParser
         $collector->collect();
         $this->assertReadable($filePath);
 
+        $this->restoreEntities($doc);
+
         $root = $doc->documentElement;
 
         if ($root === null) {
@@ -365,6 +377,62 @@ final class MjmlParser
         }
 
         return $this->domToNode($root, $filePath);
+    }
+
+    /**
+     * Keep entity references in attributes/text literal (matching the JS
+     * parser), so "&amp;" stays "&amp;" while a bare "&" stays "&".
+     */
+    private function protectEntities(string $mjml): string
+    {
+        $parts = preg_split(
+            '/(<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>)/',
+            $mjml,
+            -1,
+            \PREG_SPLIT_DELIM_CAPTURE,
+        );
+
+        if ($parts === false) {
+            return $mjml;
+        }
+
+        $out = '';
+        foreach ($parts as $index => $part) {
+            if ($index % 2 === 0) {
+                $part = preg_replace(
+                    '/&(?=(?:[A-Za-z][A-Za-z0-9]+|#[0-9]+|#x[0-9A-Fa-f]+);)/',
+                    self::ENTITY_SENTINEL,
+                    $part,
+                ) ?? $part;
+            }
+            $out .= $part;
+        }
+
+        return $out;
+    }
+
+    private function restoreEntities(\DOMDocument $doc): void
+    {
+        $walk = static function (\DOMNode $node) use (&$walk): void {
+            if ($node instanceof \DOMElement) {
+                foreach ($node->attributes ?? [] as $attr) {
+                    /** @var \DOMAttr $attr */
+                    if (str_contains($attr->value, self::ENTITY_SENTINEL)) {
+                        $node->setAttribute($attr->name, str_replace(self::ENTITY_SENTINEL, '&', $attr->value));
+                    }
+                }
+            } elseif ($node instanceof \DOMText) {
+                if (str_contains($node->nodeValue ?? '', self::ENTITY_SENTINEL)) {
+                    $node->nodeValue = str_replace(self::ENTITY_SENTINEL, '&', $node->nodeValue ?? '');
+                }
+            }
+
+            foreach ($node->childNodes as $child) {
+                $walk($child);
+            }
+        };
+
+        $walk($doc);
     }
 
     /**

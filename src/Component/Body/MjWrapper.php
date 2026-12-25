@@ -53,14 +53,11 @@ final class MjWrapper extends MjSection
 
                 $tdAttrs = [
                     'align' => $component->getAttribute('align'),
+                    'class' => $outlookClass,
                     'width' => $containerWidth,
-                    'style' => 'tdOutlook',
                 ];
-                if ($outlookClass !== '') {
-                    $tdAttrs['class'] = $outlookClass;
-                }
 
-                return '<!--[if mso | IE]><tr><td' . $component->htmlAttributes($tdAttrs) . '><![endif]-->'
+                return '<!--[if mso | IE]><tr><td' . $component->htmlAttributes($tdAttrs) . ' ><![endif]-->'
                     . $component->render()
                     . '<!--[if mso | IE]></td></tr><![endif]-->';
             },

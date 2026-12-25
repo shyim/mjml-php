@@ -12,38 +12,37 @@ final class OutlookConditionalMerger
      * Transforms:
      *   <!--[if mso | IE]>...<![endif]-->  <!--[if mso | IE]>...<![endif]-->
      * Into:
-     *   <!--[if mso | IE]>......<![endif]-->
+     *   <!--[if mso | IE]>...<![endif]-->
      *
-     * Also minifies whitespace within conditional blocks (removes spaces between tags).
+     * Content and whitespace inside each conditional block is preserved, matching
+     * MJML's mergeOutlookConditionnals helper.
      */
     public static function merge(string $html): string
     {
-        // Step 1: Minify whitespace within conditional blocks (remove spaces between tags)
-        $html = preg_replace_callback(
-            '/(<!--\[if\s[^\]]+]>)([\s\S]*?)(<!\[endif]-->)/m',
-            static function (array $matches): string {
-                $prefix = $matches[1];
-                $content = $matches[2];
-                $suffix = $matches[3];
-
-                // Remove whitespace between tags
-                $content = preg_replace('/(^|>)\s+(<|$)/m', '$1$2', $content) ?? $content;
-                // Collapse multiple spaces into one
-                $content = preg_replace('/\s{2,}/', ' ', $content) ?? $content;
-
-                return $prefix . $content . $suffix;
-            },
-            $html,
-        ) ?? $html;
-
-        // Step 2: Merge adjacent conditional blocks separated only by whitespace.
-        // Do not merge negation conditionals (<!--<![endif]-->) as that leaves an unclosed <!-- comment.
-        $html = preg_replace(
-            '/(?<!<!--)<!\[endif]-->\s*?<!--\[if mso \| IE]>/m',
+        // Do not merge negation conditionals (<!--<![endif]-->) as that leaves an unclosed comment.
+        return preg_replace(
+            '/(?<!<!--)<!\[endif]-->\s*?<!--\[if mso \| IE]>/',
             '',
             $html,
         ) ?? $html;
+    }
 
-        return $html;
+    /**
+     * Collapse whitespace inside conditional comments in rendered body content,
+     * matching MJML's minifyOutlookConditionnals helper. Space before a tag's
+     * closing ">" is preserved (e.g. width="600" >).
+     */
+    public static function minifyConditionalContent(string $html): string
+    {
+        return preg_replace_callback(
+            '/(<!--\[if\s[^\]]+]>)([\s\S]*?)(<!\[endif]-->)/',
+            static function (array $match): string {
+                $content = preg_replace('/(^|>)(\s+)(<|$)/m', '$1$3', $match[2]) ?? $match[2];
+                $content = preg_replace('/\s{2,}/', ' ', $content) ?? $content;
+
+                return $match[1] . $content . $match[3];
+            },
+            $html,
+        ) ?? $html;
     }
 }

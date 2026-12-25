@@ -15,7 +15,7 @@ trim_trailing_whitespace = false
 indent_size = 2
 
 [*.neon]
-indent_style = tab
+indent_style = space
 
 [*.xml]
 indent_size = 2

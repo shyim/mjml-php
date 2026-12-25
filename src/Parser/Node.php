@@ -7,7 +7,7 @@ namespace MjmlPHP\Parser;
 /**
  * Internal AST node used by the parser and renderer.
  *
- * @internal Exposed through MjmlResult::$json for debugging only; the shape
+ * @internal Exposed through MjmlResult::$ast for debugging only; the shape
  *           is not part of the public API and may change without notice.
  */
 final class Node
@@ -26,7 +26,33 @@ final class Node
         public readonly ?string $file = null,
         public ?Node $parent = null,
         public array $errors = [],
+        public readonly bool $isComment = false,
     ) {}
+
+    /**
+     * Create a deep copy of this node tree. Parent pointers are rebound to the
+     * cloned nodes so the copy is fully independent of the original.
+     */
+    public function cloneTree(): self
+    {
+        $copy = new self(
+            tagName: $this->tagName,
+            attributes: $this->attributes,
+            content: $this->content,
+            line: $this->line,
+            file: $this->file,
+            errors: $this->errors,
+            isComment: $this->isComment,
+        );
+
+        foreach ($this->children as $child) {
+            $childCopy = $child->cloneTree();
+            $childCopy->parent = $copy;
+            $copy->children[] = $childCopy;
+        }
+
+        return $copy;
+    }
 
     public function hasAttribute(string $name): bool
     {

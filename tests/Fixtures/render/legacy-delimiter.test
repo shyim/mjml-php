@@ -1,3 +1,4 @@
+--MJML--
 <mjml>
   <mj-body>
     <mj-section>
@@ -7,5 +8,6 @@
     </mj-section>
   </mj-body>
 </mjml>
-----
+
+--HTML--
 Legacy delimiter fixture

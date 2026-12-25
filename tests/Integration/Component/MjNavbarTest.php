@@ -54,4 +54,14 @@ class MjNavbarTest extends AbstractIntegrationTest
         self::assertStringContainsString('<!--<![endif]--><div class="mj-menu-trigger"', $html);
         self::assertStringNotContainsString('<!--[if !mso | IE]>', $html);
     }
+
+    public function testMultipleNavbarsShareOneComponentHeadStyle(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-body><mj-section><mj-column>'
+            . '<mj-navbar><mj-navbar-link href="/1">One</mj-navbar-link></mj-navbar>'
+            . '<mj-navbar><mj-navbar-link href="/2">Two</mj-navbar-link></mj-navbar>'
+            . '</mj-column></mj-section></mj-body></mjml>');
+
+        self::assertSame(1, substr_count($html, 'noinput.mj-menu-checkbox'));
+    }
 }

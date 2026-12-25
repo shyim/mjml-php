@@ -229,7 +229,7 @@ for ($i = 0, $count = count($args); $i < $count; $i++) {
         continue;
     }
 
-    if (str_starts_with($arg, '-')) {
+    if ($arg !== '-' && str_starts_with($arg, '-')) {
         mjml_php_fail("Unknown option: {$arg}\nRun mjml-php --help for usage.");
     }
 

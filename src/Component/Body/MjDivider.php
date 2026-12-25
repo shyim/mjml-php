@@ -100,7 +100,7 @@ final class MjDivider extends BodyComponent
             'style' => 'outlook',
             'role' => 'presentation',
             'width' => $outlookWidth,
-        ]) . ' ><tr><td style="height:0;line-height:0;"> &nbsp; </td></tr></table><![endif]-->';
+        ]) . " ><tr><td style=\"height:0;line-height:0;\"> &nbsp;\n</td></tr></table><![endif]-->";
     }
 
     public function render(): string

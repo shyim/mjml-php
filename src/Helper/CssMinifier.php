@@ -182,6 +182,10 @@ final class CssMinifier
             }
 
             if (str_starts_with($item, '@')) {
+                if (preg_match('/^@[^\s(;]+\s*$/', $item) === 1) {
+                    // postcss-discard-empty removes parameterless statement at-rules.
+                    continue;
+                }
                 $normalized = self::normalizeSelector($item);
                 if ($normalized !== '') {
                     $out .= $normalized . ';';
@@ -329,44 +333,146 @@ final class CssMinifier
      */
     private static function normalizeSelector(string $selector): string
     {
-        return trim(preg_replace('/\s+/', ' ', $selector) ?? $selector);
+        return trim($selector);
     }
 
     private static function normalizeValue(string $value): string
     {
+        // PostCSS splits !important from the declaration value and serializes
+        // it without preceding whitespace and in lowercase.
+        $important = '';
+        if (preg_match('/^(.*?)\s*!important\s*$/is', $value, $match) === 1) {
+            $value = $match[1];
+            $important = '!important';
+        }
+
         // Protect URLs and quoted strings from comma/slash/parenthesis rules.
         $protected = [];
-        $protect = static function (array $match) use (&$protected): string {
+        $tokenTypes = [];
+        $protect = static function (array $match, bool $isFunction = false) use (&$protected, &$tokenTypes): string {
             $token = 'MJMLVAL' . \count($protected) . 'END';
             $protected[$token] = $match[0];
+            $tokenTypes[$token] = $isFunction;
 
             return $token;
         };
 
         $value = preg_replace_callback(
             '/url\((?:[^()"\']+|"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\')*\)/i',
-            $protect,
+            static fn(array $match): string => $protect($match, true),
             $value,
         ) ?? $value;
 
         $value = preg_replace_callback(
             '/"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'/',
-            $protect,
+            static fn(array $match): string => $protect($match, false),
             $value,
         ) ?? $value;
 
+        // Protect var()/env()/constant() functions: postcss-normalize-whitespace
+        // keeps whitespace inside their parentheses.
+        $value = preg_replace_callback(
+            '/\b(?:var|env|constant)\((?:[^()]|\([^()]*\))*\)/i',
+            static fn(array $match): string => $protect($match, false),
+            $value,
+        ) ?? $value;
+
+        $value = self::normalizeValueSlashes($value, $tokenTypes);
         $value = preg_replace('/\s+/', ' ', trim($value)) ?? $value;
         $value = preg_replace('/\s*,\s*/', ',', $value) ?? $value;
-        $value = preg_replace('/\s*\/\s*/', '/', $value) ?? $value;
         $value = preg_replace('/\s*\(\s*/', '(', $value) ?? $value;
         $value = preg_replace('/\s*\)/', ')', $value) ?? $value;
-        $value = preg_replace('/\s*!important/i', '!important', $value) ?? $value;
-        $value = trim($value);
 
         if ($protected !== []) {
             $value = TemplateSyntax::restore($value, $protected);
         }
 
-        return $value;
+        return trim($value) . $important;
+    }
+
+    /**
+     * Reproduce postcss-normalize-whitespace's handling of declaration
+     * dividers: whitespace around "/" is removed, except inside calc() (where
+     * "/" is an operator) and except a single space before "/" after a closed
+     * function (a postcss-value-parser quirk that preserves it).
+     *
+     * @param array<string, bool> $tokenTypes
+     */
+    private static function normalizeValueSlashes(string $value, array $tokenTypes): string
+    {
+        $length = \strlen($value);
+        $out = '';
+        $stack = [];
+        $seenFunction = false;
+        $i = 0;
+        $slashCount = 0;
+        $slashTokens = [];
+
+        while ($i < $length) {
+            $char = $value[$i];
+
+            if ($char === 'M' && preg_match('/\GMJMLVAL(\d+)END/', $value, $match, 0, $i) === 1) {
+                $token = $match[0];
+                $out .= $token;
+                $i += \strlen($token);
+                if (($tokenTypes[$token] ?? false) && $stack === []) {
+                    $seenFunction = true;
+                }
+                continue;
+            }
+
+            if ($char === '(') {
+                $prefix = $out;
+                $name = '';
+                if (preg_match('/([a-zA-Z-]+)\s*$/', $prefix, $nameMatch) === 1) {
+                    $name = strtolower($nameMatch[1]);
+                }
+                $stack[] = $name;
+                $out .= $char;
+                $i++;
+                continue;
+            }
+
+            if ($char === ')') {
+                array_pop($stack);
+                if ($stack === []) {
+                    $seenFunction = true;
+                }
+                $out .= $char;
+                $i++;
+                continue;
+            }
+
+            if ($char === '/') {
+                $inCalc = $stack !== [] && $stack[count($stack) - 1] === 'calc';
+                if ($inCalc) {
+                    $out .= $char;
+                    $i++;
+                    continue;
+                }
+
+                $hadSpaceBefore = $out !== '' && ctype_space($out[\strlen($out) - 1]);
+                $out = rtrim($out);
+                $i++;
+                while ($i < $length && ctype_space($value[$i])) {
+                    $i++;
+                }
+
+                $token = 'MJMLSLASH' . $slashCount . 'END';
+                $slashCount++;
+                $slashTokens[$token] = ($hadSpaceBefore && $stack === [] && $seenFunction) ? ' /' : '/';
+                $out .= $token;
+                continue;
+            }
+
+            $out .= $char;
+            $i++;
+        }
+
+        if ($slashTokens !== []) {
+            $out = str_replace(array_keys($slashTokens), array_values($slashTokens), $out);
+        }
+
+        return $out;
     }
 }

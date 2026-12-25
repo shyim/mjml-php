@@ -57,17 +57,17 @@ final class MjAccordion extends BodyComponent
     public function getComponentHeadStyle(): string
     {
         return '
-      noinput.mj-accordion-checkbox { display: block !important; }
+      noinput.mj-accordion-checkbox { display:block!important; }
 
       @media yahoo, only screen and (min-width:0) {
-        .mj-accordion-element { display: block; }
-        .mj-accordion-checkbox[type="checkbox"], .mj-accordion-less { display: none !important; }
-        .mj-accordion-checkbox[type="checkbox"] + * .mj-accordion-title { cursor: pointer; touch-action: manipulation; -webkit-user-select: none; -moz-user-select: none; user-select: none; }
-        .mj-accordion-checkbox[type="checkbox"] + * .mj-accordion-content { overflow: hidden; display: none; }
-        .mj-accordion-checkbox[type="checkbox"] + * .mj-accordion-more { display: block !important; }
-        .mj-accordion-checkbox:checked + * .mj-accordion-content { display: block; }
-        .mj-accordion-checkbox:checked + * .mj-accordion-more { display: none !important; }
-        .mj-accordion-checkbox:checked + * .mj-accordion-less { display: block !important; }
+        .mj-accordion-element { display:block; }
+        .mj-accordion-checkbox[type="checkbox"], .mj-accordion-less { display:none!important; }
+        .mj-accordion-checkbox[type="checkbox"] + * .mj-accordion-title { cursor:pointer; touch-action:manipulation; -webkit-user-select:none; -moz-user-select:none; user-select:none; }
+        .mj-accordion-checkbox[type="checkbox"] + * .mj-accordion-content { overflow:hidden; display:none; }
+        .mj-accordion-checkbox[type="checkbox"] + * .mj-accordion-more { display:block!important; }
+        .mj-accordion-checkbox:checked + * .mj-accordion-content { display:block; }
+        .mj-accordion-checkbox:checked + * .mj-accordion-more { display:none!important; }
+        .mj-accordion-checkbox:checked + * .mj-accordion-less { display:block!important; }
       }
 
       .moz-text-html input.mj-accordion-checkbox + * .mj-accordion-title { cursor: auto; touch-action: auto; -webkit-user-select: auto; -moz-user-select: auto; user-select: auto; }
@@ -94,7 +94,7 @@ final class MjAccordion extends BodyComponent
     public function render(): string
     {
         // Register head style
-        $this->globalContext->addComponentHeadStyle(fn() => $this->getComponentHeadStyle());
+        $this->globalContext->addHeadStyle('mj-accordion', fn() => $this->getComponentHeadStyle());
 
         $childrenAttr = [];
         foreach ([

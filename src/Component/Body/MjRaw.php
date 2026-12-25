@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MjmlPHP\Component\Body;
 
 use MjmlPHP\Component\BodyComponent;
+use MjmlPHP\Renderer\ContentMarkers;
 
 final class MjRaw extends BodyComponent
 {
@@ -41,6 +42,10 @@ final class MjRaw extends BodyComponent
             return '';
         }
 
-        return $this->getContent();
+        if ($this->node->isComment) {
+            return $this->getContent();
+        }
+
+        return ContentMarkers::block($this->getContent());
     }
 }

@@ -65,18 +65,18 @@ final class MjColumn extends BodyComponent
         $allPaddings = $paddings + $borders + $innerBorders;
 
         $width = $this->getAttribute('width');
-        if ($width === null) {
-            $containerWidth = ((float) $parentWidth / max($nonRawSiblings, 1)) . 'px';
+        if ($width === null || $width === '') {
+            $containerWidth = self::jsNumberString((float) $parentWidth / max($nonRawSiblings, 1)) . 'px';
         } else {
             $containerWidth = $width;
         }
 
-        $parsed = WidthParser::parse($containerWidth);
+        $parsed = WidthParser::parse($containerWidth, parseFloatToInt: false);
 
         if ($parsed['unit'] === '%') {
-            $containerWidth = ((float) $parentWidth * $parsed['value'] / 100 - $allPaddings) . 'px';
+            $containerWidth = self::jsNumberString((float) $parentWidth * $parsed['value'] / 100 - $allPaddings) . 'px';
         } else {
-            $containerWidth = ($parsed['value'] - $allPaddings) . 'px';
+            $containerWidth = self::jsNumberString($parsed['value'] - $allPaddings) . 'px';
         }
 
         return $this->renderContext->withContainerWidth($containerWidth);
@@ -157,27 +157,26 @@ final class MjColumn extends BodyComponent
         if ($this->renderContext->isInGroup && $this->hasColumnGutter()) {
             $desktop = $this->getDesktopWidth();
             if ($desktop['unit'] === '%') {
-                return self::formatUnitValue($desktop['parsedWidth']) . '%';
+                return self::jsNumberString($desktop['parsedWidth']) . '%';
             }
 
             $percent = $desktop['parsedWidth'] / max((int) ((float) $containerWidth), 1) * 100;
 
-            return self::formatUnitValue($percent) . '%';
+            return self::jsNumberString(self::normalizeUnitValue($percent)) . '%';
         }
 
         if ($width === null) {
-            $val = 100 / max($nonRawSiblings, 1);
-            return rtrim(rtrim(number_format($val, 2, '.', ''), '0'), '.') . '%';
+            return ((int) (100 / max($nonRawSiblings, 1))) . '%';
         }
 
-        $parsed = WidthParser::parse($width);
+        $parsed = WidthParser::parse($width, parseFloatToInt: false);
 
         if ($parsed['unit'] === '%') {
             return $width;
         }
 
         $val = $parsed['value'] / max((int) ((float) $containerWidth), 1) * 100;
-        return rtrim(rtrim(number_format($val, 2, '.', ''), '0'), '.') . '%';
+        return self::jsNumberString(self::normalizeUnitValue($val)) . '%';
     }
 
     public function getWidthAsPixel(): string
@@ -203,13 +202,13 @@ final class MjColumn extends BodyComponent
         $nonRawSiblings = $this->renderContext->nonRawSiblings;
         $width = $this->getAttribute('width');
 
-        if ($width === null) {
-            $width = (100 / max($nonRawSiblings, 1)) . '%';
+        if ($width === null || $width === '') {
+            $width = self::jsNumberString(100 / max($nonRawSiblings, 1)) . '%';
         }
 
-        $parsed = WidthParser::parse($width);
+        $parsed = WidthParser::parse($width, parseFloatToInt: false);
 
-        return $parsed['value'] . $parsed['unit'];
+        return self::jsNumberString($parsed['value']) . $parsed['unit'];
     }
 
     /**
@@ -220,8 +219,8 @@ final class MjColumn extends BodyComponent
         $nonRawSiblings = $this->renderContext->nonRawSiblings;
         $width = $this->getAttribute('width');
 
-        if ($width === null) {
-            $width = (100 / max($nonRawSiblings, 1)) . '%';
+        if ($width === null || $width === '') {
+            $width = self::jsNumberString(100 / max($nonRawSiblings, 1)) . '%';
         }
 
         $parsed = WidthParser::parse($width, parseFloatToInt: false);
@@ -243,7 +242,7 @@ final class MjColumn extends BodyComponent
             : $parsed['parsedWidth'];
         $widthToken = $parsed['unit'] === 'px'
             ? (string) $parsedWidth
-            : self::formatUnitValue((float) $parsedWidth);
+            : self::jsNumberString((float) $parsedWidth);
         $formattedClassNb = str_replace('.', '-', $widthToken);
 
         $className = match ($parsed['unit']) {
@@ -267,7 +266,7 @@ final class MjColumn extends BodyComponent
     {
         $this->globalContext->addMediaQuery(
             $className,
-            "{ width: {$parsedWidth}{$unit} !important; max-width: {$parsedWidth}{$unit}; }",
+            "{ width:{$parsedWidth}{$unit} !important; max-width: {$parsedWidth}{$unit}; }",
         );
     }
 
@@ -479,12 +478,19 @@ final class MjColumn extends BodyComponent
 
     private static function formatUnitValue(float $value): string
     {
-        $formatted = number_format($value, 6, '.', '');
-        if (str_contains($formatted, '.')) {
-            $formatted = rtrim(rtrim($formatted, '0'), '.');
+        return self::jsNumberString(self::normalizeUnitValue($value));
+    }
+
+    /** Format a float like JavaScript's Number.prototype.toString(). */
+    private static function jsNumberString(float $value): string
+    {
+        if ($value == 0.0) {
+            return '0';
         }
 
-        return $formatted === '' ? '0' : $formatted;
+        $encoded = json_encode($value);
+
+        return $encoded === false ? (string) $value : $encoded;
     }
 
     private function hasBorderRadius(): bool
@@ -571,13 +577,9 @@ final class MjColumn extends BodyComponent
 
                     $tdAttrs = [
                         'align' => $component->getAttribute('align'),
+                        'class' => $component->getAttribute('css-class'),
                         'style' => $tdStyle,
                     ];
-
-                    $cssClass = $component->getAttribute('css-class');
-                    if ($cssClass !== null) {
-                        $tdAttrs['class'] = $cssClass;
-                    }
 
                     return '<tr>'
                         . '<td' . $component->htmlAttributes($tdAttrs) . '>'

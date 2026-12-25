@@ -61,4 +61,14 @@ class MjAccordionTest extends AbstractIntegrationTest
         // Content should be wrapped in accordion-content div
         self::assertStringContainsString('mj-accordion-content', $html);
     }
+
+    public function testMultipleAccordionsShareOneComponentHeadStyle(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-body><mj-section><mj-column>'
+            . '<mj-accordion><mj-accordion-element><mj-accordion-title>T1</mj-accordion-title><mj-accordion-text>X1</mj-accordion-text></mj-accordion-element></mj-accordion>'
+            . '<mj-accordion><mj-accordion-element><mj-accordion-title>T2</mj-accordion-title><mj-accordion-text>X2</mj-accordion-text></mj-accordion-element></mj-accordion>'
+            . '</mj-column></mj-section></mj-body></mjml>');
+
+        self::assertSame(1, substr_count($html, 'noinput.mj-accordion-checkbox'));
+    }
 }

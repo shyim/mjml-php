@@ -54,8 +54,8 @@ final class MjmlParserTest extends TestCase
 
         $button = $section->children[0];
         self::assertSame('mj-button', $button->tagName);
-        // DOMDocument decodes &amp; in attributes to &
-        self::assertSame('https://mjml.io?encodedUrl=https%3A%2F%2Fmjml.io&coin=coi', $button->attributes['href']);
+        // Existing entity references are preserved literally, like the JS parser
+        self::assertSame('https://mjml.io?encodedUrl=https%3A%2F%2Fmjml.io&amp;coin=coi', $button->attributes['href']);
         // Content is extracted before XML parsing, so &amp; is preserved as-is
         self::assertStringContainsString('Blu &amp; end', $button->content);
         self::assertStringContainsString('&amp;', $button->content);

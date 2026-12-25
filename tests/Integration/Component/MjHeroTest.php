@@ -31,7 +31,7 @@ class MjHeroTest extends AbstractIntegrationTest
         $found = false;
         for ($i = 0; $i < $nodes->length; $i++) {
             $node = $nodes->item($i);
-            $heightVal = $node?->attributes?->getNamedItem('height')?->nodeValue;
+            $heightVal = $node instanceof \DOMElement ? $node->attributes->getNamedItem('height')?->nodeValue : null;
             if ($heightVal === '400') {
                 $found = true;
                 break;
@@ -57,5 +57,13 @@ class MjHeroTest extends AbstractIntegrationTest
         self::assertStringContainsString('v:image', $html);
         self::assertStringContainsString('urn:schemas-microsoft-com:vml', $html);
         self::assertStringContainsString('mso | IE', $html);
+    }
+
+    public function testFluidHeightFallsBackToContainerWidthWhenBackgroundWidthMissing(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-body><mj-hero mode="fluid-height" background-height="300px" background-url="https://example.com/bg.jpg"><mj-text>Fluid</mj-text></mj-hero></mj-body></mjml>');
+
+        self::assertStringContainsString('padding-bottom:50%;', $html);
+        self::assertStringNotContainsString('padding-bottom:30000%;', $html);
     }
 }

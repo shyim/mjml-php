@@ -17,9 +17,9 @@ final class HtmlMinifierTest extends TestCase
             . '<!--[if mso]><table><tr><td>x</td></tr></table><![endif]-->  <!-- noindex --></div>';
 
         self::assertSame(
-            '<div data-x="" style="color:{{ c }};margin:0px 10px!important">'
-            . '<p>Hello <b>world</b></p>'
-            . '<!--[if mso]><table><tr><td>x</td></tr></table><![endif]--><!-- noindex -->'
+            '<div data-x style="color:{{ c }};margin:0px 10px!important">'
+            . ' <p>Hello <b>world</b></p>  '
+            . '<!--[if mso]><table><tr><td>x</td></tr></table><![endif]--> <!-- noindex -->'
             . '</div>',
             HtmlMinifier::minify($html, false, [], TemplateSyntax::defaultSyntaxes()),
         );
@@ -56,7 +56,7 @@ final class HtmlMinifierTest extends TestCase
         $html = '<div class="" style="color: red;">x</div>';
 
         self::assertSame(
-            '<div class="" style="color: red;">x</div>',
+            '<div class style="color: red;">x</div>',
             HtmlMinifier::minify(
                 $html,
                 false,
@@ -114,12 +114,42 @@ final class HtmlMinifierTest extends TestCase
         );
     }
 
-    public function testUnsafeEmptyAttributesAreKept(): void
+    public function testEmptyAttributesCollapseToBareAttributes(): void
     {
         $html = '<img src="x.png" alt="" data-empty="">';
 
         self::assertSame(
-            '<img src="x.png" alt="" data-empty="">',
+            '<img src="x.png" alt data-empty>',
+            HtmlMinifier::minify($html, false, [], TemplateSyntax::defaultSyntaxes()),
+        );
+    }
+
+    public function testHtmlnanoAttributeNormalizationSortingAndBooleanCollapse(): void
+    {
+        $html = '<div class="z  a b a" data-x="" style="color: red;">x</div><input checked="checked" alt="">';
+
+        self::assertSame(
+            '<div class="a b z" data-x style="color:red">x</div><input checked alt>',
+            HtmlMinifier::minify($html, false, [], TemplateSyntax::defaultSyntaxes()),
+        );
+    }
+
+    public function testListAttributesAndImportantWhitespaceMatchHtmlnano(): void
+    {
+        $html = '<div class="  z   a  " rel="b  a" style="margin: 0px 10px !important;">x</div>';
+
+        self::assertSame(
+            '<div class="a z" rel="a b" style="margin:0px 10px!important">x</div>',
+            HtmlMinifier::minify($html, false, [], TemplateSyntax::defaultSyntaxes()),
+        );
+    }
+
+    public function testConditionalCommentWhitespaceIsPreserved(): void
+    {
+        $html = "<div><!--[if mso]><table>\n  <tr>\n</table><![endif]--></div>";
+
+        self::assertSame(
+            $html,
             HtmlMinifier::minify($html, false, [], TemplateSyntax::defaultSyntaxes()),
         );
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MjmlPHP\Component\Body;
 
 use MjmlPHP\Component\BodyComponent;
+use MjmlPHP\Renderer\ContentMarkers;
 use MjmlPHP\Helper\WidthParser;
 
 final class MjTable extends BodyComponent
@@ -119,6 +120,6 @@ final class MjTable extends BodyComponent
             'width' => $this->getTableWidth(),
             'border' => '0',
             'style' => 'table',
-        ]) . '>' . $this->getContent() . '</table>';
+        ]) . '> ' . ContentMarkers::noSpace($this->getContent()) . ' </table>';
     }
 }

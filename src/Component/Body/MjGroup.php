@@ -142,12 +142,12 @@ final class MjGroup extends BodyComponent
         if ($parsed['unit'] === '%') {
             $this->globalContext->addMediaQuery(
                 $className,
-                "{ width: {$parsed['parsedWidth']}% !important; max-width: {$parsed['parsedWidth']}%; }",
+                "{ width:{$parsed['parsedWidth']}% !important; max-width: {$parsed['parsedWidth']}%; }",
             );
         } else {
             $this->globalContext->addMediaQuery(
                 $className,
-                "{ width: {$parsed['parsedWidth']}px !important; max-width: {$parsed['parsedWidth']}px; }",
+                "{ width:{$parsed['parsedWidth']}px !important; max-width: {$parsed['parsedWidth']}px; }",
             );
         }
 
@@ -193,7 +193,7 @@ final class MjGroup extends BodyComponent
                 'cellpadding' => '0',
                 'cellspacing' => '0',
                 'role' => 'presentation',
-            ]) . '>'
+            ]) . ' >'
             . '<tr>'
             . '<![endif]-->';
 
@@ -217,7 +217,7 @@ final class MjGroup extends BodyComponent
                     'width' => $getElementWidth($widthValue),
                 ];
 
-                return '<!--[if mso | IE]><td' . $component->htmlAttributes(['style' => $tdStyle]) . '><![endif]-->'
+                return '<!--[if mso | IE]><td' . $component->htmlAttributes(['style' => $tdStyle]) . ' ><![endif]-->'
                     . $component->render()
                     . '<!--[if mso | IE]></td><![endif]-->';
             },

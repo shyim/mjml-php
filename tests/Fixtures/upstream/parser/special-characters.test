@@ -19,11 +19,11 @@ validationLevel: skip
 </mjml>
 
 --HTML--
-href="<% dynamic %>"
+href="&lt;% dynamic %&gt;"
 &amp;end<br />
 Blu &amp; end $1
 &amp;amp;
-href="https://mjml.io?encodedUrl=https%3A%2F%2Fmjml.io&coin=coi"
-href="&é(§&è!çà)"
+href="https://mjml.io?encodedUrl=https%3A%2F%2Fmjml.io&amp;coin=coi"
+href="&amp;é(§&amp;è!çà)"
 https%3A%2F%2Fmjml.io
 <coin color="#CCCCCC">bla</coin>

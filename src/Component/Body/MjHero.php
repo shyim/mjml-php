@@ -79,7 +79,12 @@ final class MjHero extends BodyComponent
         $childContext = $this->getChildContext();
         $currentContainerWidth = $childContext->containerWidth;
         $bgHeight = (int) ($this->getAttribute('background-height') ?? '0');
-        $bgWidth = (int) ($this->getAttribute('background-width') ?? '1');
+        $bgWidthAttr = $this->getAttribute('background-width');
+        $bgWidth = $bgWidthAttr !== null ? (int) $bgWidthAttr : 0;
+        if ($bgWidth <= 0) {
+            // Match the image width fallback instead of producing an absurd ratio.
+            $bgWidth = (int) ((float) $containerWidth);
+        }
         $backgroundRatio = $bgWidth > 0 ? (int) round(($bgHeight / $bgWidth) * 100) : 0;
         $width = $this->getAttribute('background-width') ?: $containerWidth;
 
@@ -206,7 +211,7 @@ final class MjHero extends BodyComponent
                 'style' => 'outlook-inner-table',
                 'width' => (string) $currentContainerWidthNum,
             ])
-            . '><tr><td' . $this->htmlAttributes(['style' => 'outlook-inner-td']) . '>'
+            . ' ><tr><td style="' . $this->styles('outlook-inner-td') . '">'
             . '<![endif]-->'
             . '<div' . $this->htmlAttributes([
                 'align' => $this->getAttribute('align'),
@@ -298,7 +303,7 @@ final class MjHero extends BodyComponent
                 'style' => 'outlook-table',
                 'width' => (string) $containerWidthNum,
             ])
-            . '><tr><td' . $this->htmlAttributes(['style' => 'outlook-td']) . '>'
+            . ' ><tr><td' . $this->htmlAttributes(['style' => 'outlook-td']) . '>'
             . '<v:image'
             . $this->htmlAttributes([
                 'style' => 'outlook-image',

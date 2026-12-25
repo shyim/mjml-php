@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Tests\Snapshot;
 
-use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
+use MjmlPHP\Helper\CssMinifier;
+use MjmlPHP\Helper\TemplateSyntax;
 use MjmlPHP\Mjml;
 use MjmlPHP\MjmlOptions;
 use MjmlPHP\Validation\ValidationLevel;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
 
 /**
  * Snapshot tests that compare PHP rendering output against the original JS MJML CLI output.
@@ -18,6 +20,13 @@ use MjmlPHP\Validation\ValidationLevel;
  *
  * To regenerate reference files:
  *   for f in tests/Snapshot/Fixtures/*.mjml; do npx mjml@5.4.1 "$f" --no-minify -o "${f%.mjml}.html"; done
+ *
+ * Both documents are parsed into a DOM and compared structurally. Only
+ * known cosmetic differences from the JS CLI's beautification pass are
+ * normalised away (whitespace inside tags/conditional comments, formatting
+ * inside <style> blocks, and empty attributes that JS emits as style="").
+ * Attribute order, inline style declaration order, text content, and element
+ * structure are compared strictly.
  */
 final class SnapshotTest extends TestCase
 {
@@ -36,8 +45,8 @@ final class SnapshotTest extends TestCase
             validationLevel: ValidationLevel::Skip,
         ));
 
-        $expected = self::normalizeHtml($expectedHtml);
-        $actual = self::normalizeHtml($result->html);
+        $expected = self::canonicalize($expectedHtml);
+        $actual = self::canonicalize($result->html);
 
         self::assertSame(
             $expected,
@@ -51,14 +60,46 @@ final class SnapshotTest extends TestCase
         );
     }
 
+    #[DataProvider('fixtureProvider')]
+    public function testMinifiedSnapshotMatchesJsOutput(string $name, string $mjmlFile, string $htmlFile): void
+    {
+        $mjml = file_get_contents($mjmlFile);
+        self::assertNotFalse($mjml, "Could not read MJML fixture: {$mjmlFile}");
+
+        $minifiedFile = preg_replace('/\.html$/', '.min.html', $htmlFile) ?? $htmlFile;
+        self::assertFileExists($minifiedFile, "Missing minified reference: {$minifiedFile}. Regenerate snapshot references.");
+
+        $expectedHtml = file_get_contents($minifiedFile);
+        self::assertNotFalse($expectedHtml, "Could not read minified reference HTML: {$minifiedFile}");
+
+        $result = Mjml::render($mjml, new MjmlOptions(
+            validationLevel: ValidationLevel::Skip,
+            minify: true,
+        ));
+
+        self::assertSame(
+            $expectedHtml,
+            $result->html,
+            sprintf(
+                "Minified snapshot mismatch for '%s'.\n\nRegenerate with mjml@5.4.1 (minify=true, beautify=false) from %s\n",
+                $name,
+                $mjmlFile,
+            ),
+        );
+    }
+
     /**
      * @return iterable<string, array{string, string, string}>
      */
     public static function fixtureProvider(): iterable
     {
         $dir = self::FIXTURES_DIR;
+        $files = glob("{$dir}/*.mjml");
+        if ($files === false) {
+            return;
+        }
 
-        foreach (glob("{$dir}/*.mjml") as $mjmlFile) {
+        foreach ($files as $mjmlFile) {
             $name = basename($mjmlFile, '.mjml');
             $htmlFile = "{$dir}/{$name}.html";
 
@@ -70,88 +111,108 @@ final class SnapshotTest extends TestCase
         }
     }
 
-    /**
-     * Normalize HTML for comparison.
-     *
-     * This handles insignificant whitespace differences between
-     * the JS and PHP implementations while preserving meaningful structure.
-     */
-    private static function normalizeHtml(string $html): string
+    private static function canonicalize(string $html): string
     {
-        // Normalize line endings
-        $html = str_replace("\r\n", "\n", $html);
+        $document = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $document->loadHTML(
+            '<?xml encoding="utf-8" ?>' . $html,
+            LIBXML_HTML_NODEFDTD | LIBXML_NONET,
+        );
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
 
-        // Remove <!-- FILE: ... --> comments (added by MJML CLI, not by renderer)
-        $html = preg_replace('/<!-- FILE: [^>]*-->/', '', $html);
+        self::assertNotFalse($loaded, 'Could not parse HTML for structural comparison.');
 
-        // Remove trailing whitespace on each line
-        $html = preg_replace('/[ \t]+$/m', '', $html) ?? $html;
+        return self::canonicalizeNode($document);
+    }
 
-        // Collapse multiple blank lines into one
-        $html = preg_replace('/\n{3,}/', "\n\n", $html) ?? $html;
+    private static function canonicalizeNode(\DOMNode $node): string
+    {
+        if ($node instanceof \DOMDocument) {
+            return self::canonicalizeChildren($node);
+        }
 
-        // Normalize CSS inside <style> blocks (beautifier adds spaces around colons/semicolons)
-        $html = preg_replace_callback(
-            '/<style([^>]*)>(.*?)<\/style>/s',
-            static function (array $m): string {
-                $css = $m[2];
-                // Normalize spaces around colons and semicolons in CSS
-                $css = preg_replace('/\s*:\s*/', ':', $css) ?? $css;
-                $css = preg_replace('/\s*;\s*/', ';', $css) ?? $css;
-                // Normalize spaces around braces
-                $css = preg_replace('/\s*\{\s*/', ' { ', $css) ?? $css;
-                $css = preg_replace('/\s*\}\s*/', ' } ', $css) ?? $css;
-                // Normalize spaces around CSS combinators (+, >, ~)
-                $css = preg_replace('/\s*\+\s*/', '+', $css) ?? $css;
-                $css = preg_replace('/\s*~\s*/', '~', $css) ?? $css;
-                $css = preg_replace('/\s*>\s*/', '>', $css) ?? $css;
-                // Collapse multiple spaces
-                $css = preg_replace('/\s+/', ' ', $css) ?? $css;
-                $css = trim($css);
+        if ($node instanceof \DOMElement) {
+            $tag = strtolower($node->nodeName);
+            $attributes = [];
 
-                return '<style' . $m[1] . '>' . $css . '</style>';
-            },
-            $html,
-        ) ?? $html;
+            foreach ($node->attributes as $attribute) {
+                $value = $attribute->nodeValue ?? '';
+                // The JS CLI emits empty style="" in a few places where PHP omits the attribute.
+                if ($value === '') {
+                    continue;
+                }
 
-        // Normalize whitespace inside style attributes (remove extra spaces around semicolons/colons)
-        $html = preg_replace_callback(
-            '/style="([^"]*)"/',
-            static function (array $m): string {
-                $style = $m[1];
-                // Normalize spaces around colons and semicolons in inline styles
-                $style = preg_replace('/\s*;\s*/', ';', $style) ?? $style;
-                $style = preg_replace('/\s*:\s*/', ':', $style) ?? $style;
-                // Remove trailing semicolon
-                $style = rtrim($style, ';');
-                // Sort properties for stable comparison
-                $props = array_filter(explode(';', $style));
-                sort($props);
-                $style = implode(';', $props);
+                if (strtolower($attribute->nodeName) === 'style') {
+                    $value = CssMinifier::minifyStyleAttribute($value, self::syntaxes());
+                }
 
-                return 'style="' . $style . '"';
-            },
-            $html,
-        ) ?? $html;
+                $attributes[] = strtolower($attribute->nodeName) . '=' . json_encode($value);
+            }
 
-        // Remove empty class and style attributes (beautifier artifact from JS / PHP skips them)
-        $html = preg_replace('/ class=""/', '', $html) ?? $html;
-        $html = preg_replace('/ style=""/', '', $html) ?? $html;
+            $attributeString = $attributes === [] ? '' : ' ' . implode(' ', $attributes);
 
-        // Remove trailing space before > (beautifier artifact)
-        $html = preg_replace('/\s+>/', '>', $html) ?? $html;
+            if ($tag === 'style' || $tag === 'script') {
+                $content = CssMinifier::minify($node->textContent, self::syntaxes());
+                // PHP emits selectors without spaces around combinators while JS keeps them.
+                $content = preg_replace('/\s*([>~,])\s*/', '$1', $content) ?? $content;
+                $content = preg_replace('/\s*\+\s*(?=[*.#\[])/', '+', $content) ?? $content;
 
-        // Normalize space before !important in CSS (inside <style> blocks already handled above)
-        $html = str_replace('!important', ' !important', $html);
-        $html = str_replace('  !important', ' !important', $html);
+                return "<{$tag}{$attributeString}>{$content}</{$tag}>";
+            }
 
-        // Normalize whitespace around text content (beautifier adds spaces)
-        $html = preg_replace('/>\s+/', '>', $html) ?? $html;
-        $html = preg_replace('/\s+</', '<', $html) ?? $html;
+            if ($tag === 'pre' || $tag === 'textarea') {
+                return "<{$tag}{$attributeString}>" . json_encode($node->textContent) . "</{$tag}>";
+            }
 
-        // Normalize spaces in tag attributes
-        $html = preg_replace('/\s+/', ' ', $html) ?? $html;
+            return "<{$tag}{$attributeString}>" . self::canonicalizeChildren($node) . "</{$tag}>";
+        }
 
-        return trim($html);
+        if ($node instanceof \DOMText) {
+            $text = preg_replace('/[ \t\r\n\f]+/', ' ', $node->nodeValue ?? '') ?? '';
+            if (trim($text) === '') {
+                return '';
+            }
+
+            return 'T(' . $text . ')';
+        }
+
+        if ($node instanceof \DOMComment) {
+            $comment = $node->nodeValue ?? '';
+            // JS templates emit empty class=""/style="" attributes that PHP omits.
+            $comment = preg_replace('/\s+[a-zA-Z_:][a-zA-Z0-9_.:-]*=""/', '', $comment) ?? $comment;
+            // Imaginary tags inside Outlook conditional comments differ only in spacing.
+            $comment = preg_replace('/\s+>/', '>', $comment) ?? $comment;
+            $comment = preg_replace('/>\s+</', '><', $comment) ?? $comment;
+            $comment = preg_replace('/\s+/', ' ', $comment) ?? $comment;
+
+            return 'C(' . trim($comment) . ')';
+        }
+
+        if ($node instanceof \DOMDocumentType) {
+            return 'D(' . $node->name . ')';
+        }
+
+        return '';
+    }
+
+    private static function canonicalizeChildren(\DOMNode $node): string
+    {
+        $result = '';
+
+        foreach ($node->childNodes as $child) {
+            $result .= self::canonicalizeNode($child);
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return list<array{prefix: string, suffix: string}>
+     */
+    private static function syntaxes(): array
+    {
+        return TemplateSyntax::resolve(null);
     }
 }

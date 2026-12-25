@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   cs-fixer:
     name: Code Style
@@ -19,11 +26,21 @@ jobs:
           php-version: '8.2'
           coverage: none
 
+      - name: Validate composer.json
+        run: composer validate --strict --no-check-publish
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.json') }}
+          restore-keys: composer-${{ runner.os }}-
+
       - name: Install dependencies
         run: composer install --no-progress
 
       - name: Run PHP-CS-Fixer
-        run: vendor/bin/php-cs-fixer fix --dry-run --diff
+        run: composer cs
 
   phpstan:
     name: PHPStan
@@ -38,11 +55,18 @@ jobs:
           php-version: '8.2'
           coverage: none
 
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.json') }}
+          restore-keys: composer-${{ runner.os }}-
+
       - name: Install dependencies
         run: composer install --no-progress
 
       - name: Run PHPStan
-        run: vendor/bin/phpstan analyse
+        run: composer analyse
 
   phpunit:
     name: PHPUnit (PHP ${{ matrix.php }})
@@ -61,11 +85,18 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
 
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.json') }}
+          restore-keys: composer-${{ runner.os }}-
+
       - name: Install dependencies
         run: composer install --no-progress
 
       - name: Run PHPUnit
-        run: vendor/bin/phpunit
+        run: composer test
 
   snapshot-drift:
     name: Snapshot Drift (vs. mjml@5.4.1)
@@ -77,15 +108,20 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
 
-      - name: Install MJML CLI
-        run: npm install -g mjml@5.4.1
+      - name: Install MJML CLI and optional minify dependencies
+        run: |
+          mkdir -p "$RUNNER_TEMP/mjml-ref"
+          cd "$RUNNER_TEMP/mjml-ref"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund --no-progress mjml@5.4.1 cssnano@8.0.10 postcss@8.5.35
 
       - name: Re-render snapshot fixtures with reference MJML CLI
         run: |
           set -e
           tmpdir="$(mktemp -d)"
+          mjml_bin="$RUNNER_TEMP/mjml-ref/node_modules/.bin/mjml"
           drift=0
           # Compare after dropping the CLI `<!-- FILE: ... -->` comment and
           # normalising a trailing newline. `mjml -o` omits both; redirecting
@@ -98,9 +134,16 @@ jobs:
             base="$(basename "${f%.mjml}")"
             expected="tests/Snapshot/Fixtures/${base}.html"
             generated="${tmpdir}/${base}.html"
-            mjml "$f" --no-minify -o "$generated"
+            "$mjml_bin" "$f" --no-minify -o "$generated"
             if ! diff -u <(normalize "$expected") <(normalize "$generated"); then
               echo "::error file=${expected}::snapshot drifted vs. mjml@5.4.1 — regenerate the fixture"
+              drift=1
+            fi
+            min_expected="tests/Snapshot/Fixtures/${base}.min.html"
+            min_generated="${tmpdir}/${base}.min.html"
+            "$mjml_bin" "$f" --config.minify true --config.beautify false --config.validationLevel skip -o "$min_generated"
+            if ! diff -u "$min_expected" "$min_generated"; then
+              echo "::error file=${min_expected}::minified snapshot drifted vs. mjml@5.4.1 — regenerate the fixture"
               drift=1
             fi
           done
