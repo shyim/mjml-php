@@ -16,7 +16,7 @@ final class Skeleton
     public function build(string $bodyContent, GlobalContext $context, MjmlOptions $options): string
     {
         $fontsTags = Fonts::buildFontsTags($bodyContent, $context->getInlineStyles(), $context->getFonts());
-        $mediaQueriesTags = $this->buildMediaQueriesTags($context);
+        $mediaQueriesTags = $this->buildMediaQueriesTags($context, $options->printerSupport);
         $componentStyleTags = $this->buildStyleFromComponents($context);
         $styleTags = $this->buildStyleFromTags($context);
         $headRaw = implode("\n", array_filter($context->getHeadRaw()));
@@ -114,22 +114,19 @@ final class Skeleton
 HTML;
     }
 
-    private function buildMediaQueriesTags(GlobalContext $context): string
+    private function buildMediaQueriesTags(GlobalContext $context, bool $printerSupport = false): string
     {
         $mediaQueries = $context->getMediaQueries();
         if ($mediaQueries === []) {
             return '';
         }
 
-        $baseRules = [];
-        $thunderbirdRules = [];
-        $owaRules = [];
-
-        foreach ($mediaQueries as $className => $rule) {
-            $baseRules[] = ".{$className} {$rule}";
-            $thunderbirdRules[] = ".moz-text-html .{$className} {$rule}";
-            $owaRules[] = "[owa] .{$className} {$rule}";
-        }
+        $baseRules = $this->groupMediaQueries($mediaQueries);
+        $thunderbirdRules = $this->groupMediaQueries($mediaQueries, '.moz-text-html ');
+        $owaRules = array_map(
+            static fn(string $rule): string => '[owa] ' . $rule,
+            $baseRules,
+        );
 
         $breakpoint = $context->getBreakpoint();
         $baseRulesStr = implode("\n", $baseRules);
@@ -149,6 +146,17 @@ HTML;
 
 HTML;
 
+        if ($printerSupport) {
+            $output .= <<<HTML
+    <style type="text/css">
+      @media only print {
+        {$baseRulesStr}
+      }
+    </style>
+
+HTML;
+        }
+
         if ($context->getForceOWADesktop()) {
             $owaRulesStr = implode("\n", $owaRules);
 
@@ -160,6 +168,30 @@ HTML;
         }
 
         return $output;
+    }
+
+    /**
+     * Group selectors that share an identical rule body, matching MJML's
+     * mediaQueries.js (`.a, .b { ... }`).
+     *
+     * @param array<string, string> $mediaQueries
+     * @return list<string>
+     */
+    private function groupMediaQueries(array $mediaQueries, string $prefix = ''): array
+    {
+        /** @var array<string, list<string>> $grouped */
+        $grouped = [];
+
+        foreach ($mediaQueries as $className => $rule) {
+            $grouped[$rule][] = $prefix . '.' . $className;
+        }
+
+        $rules = [];
+        foreach ($grouped as $rule => $selectors) {
+            $rules[] = implode(', ', $selectors) . ' ' . $rule;
+        }
+
+        return $rules;
     }
 
     private function buildStyleFromComponents(GlobalContext $context): string
@@ -214,7 +246,7 @@ HTML;
         }
 
         return '<div style="display:none;font-size:1px;color:#ffffff;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;">'
-            . htmlspecialchars($preview, \ENT_QUOTES, 'UTF-8')
+            . $preview
             . '</div>';
     }
 }

@@ -141,35 +141,49 @@ final class ComponentRegistry
         $registry->register(\MjmlPHP\Component\Body\MjSocial::class);
         $registry->register(\MjmlPHP\Component\Body\MjSocialElement::class);
 
-        // Dependencies (parent → allowed children)
+        // Dependencies (parent → allowed children), aligned with MJML 5.4.1
+        // (mjml-preset-core/lib/dependencies.js). The '*' entry allows any
+        // registered child tag.
         $registry->setDependencies([
-            'mjml' => ['mj-head', 'mj-body'],
+            'mjml' => ['mj-body', 'mj-head', 'mj-raw'],
             'mj-head' => [
                 'mj-attributes', 'mj-breakpoint', 'mj-font',
                 'mj-html-attributes', 'mj-preview', 'mj-style', 'mj-title', 'mj-raw',
             ],
-            'mj-body' => ['mj-section', 'mj-wrapper', 'mj-hero', 'mj-raw'],
+            'mj-body' => ['mj-raw', 'mj-section', 'mj-wrapper', 'mj-hero'],
             'mj-section' => ['mj-column', 'mj-group', 'mj-raw'],
-            'mj-wrapper' => ['mj-section', 'mj-raw'],
-            'mj-group' => ['mj-column'],
+            'mj-wrapper' => ['mj-hero', 'mj-raw', 'mj-section'],
+            'mj-group' => ['mj-column', 'mj-raw'],
             'mj-column' => [
                 'mj-accordion', 'mj-button', 'mj-carousel', 'mj-divider',
                 'mj-image', 'mj-raw', 'mj-social', 'mj-spacer', 'mj-table',
-                'mj-text', 'mj-navbar', 'mj-hero',
+                'mj-text', 'mj-navbar',
             ],
             'mj-hero' => [
                 'mj-accordion', 'mj-button', 'mj-carousel', 'mj-divider',
-                'mj-image', 'mj-navbar', 'mj-raw', 'mj-social', 'mj-spacer',
-                'mj-table', 'mj-text',
+                'mj-image', 'mj-social', 'mj-spacer', 'mj-table', 'mj-text',
+                'mj-navbar', 'mj-raw',
             ],
-            'mj-accordion' => ['mj-accordion-element'],
-            'mj-accordion-element' => ['mj-accordion-title', 'mj-accordion-text'],
+            'mj-accordion' => ['mj-accordion-element', 'mj-raw'],
+            'mj-accordion-element' => ['mj-accordion-title', 'mj-accordion-text', 'mj-raw'],
+            'mj-accordion-title' => [],
+            'mj-accordion-text' => [],
             'mj-navbar' => ['mj-navbar-link', 'mj-raw'],
             'mj-carousel' => ['mj-carousel-image'],
-            'mj-social' => ['mj-social-element'],
-            'mj-attributes' => ['mj-all', 'mj-class', 'mj-text', 'mj-section', 'mj-column', 'mj-image', 'mj-button', 'mj-divider', 'mj-spacer', 'mj-table', 'mj-raw', 'mj-hero', 'mj-carousel', 'mj-carousel-image', 'mj-accordion', 'mj-accordion-element', 'mj-accordion-title', 'mj-accordion-text', 'mj-navbar', 'mj-navbar-link', 'mj-social', 'mj-social-element', 'mj-wrapper', 'mj-group', 'mj-body'],
+            'mj-carousel-image' => [],
+            'mj-social' => ['mj-social-element', 'mj-raw'],
+            'mj-social-element' => [],
+            'mj-attributes' => ['*'],
             'mj-html-attributes' => ['mj-selector'],
+            'mj-html-attribute' => [],
             'mj-selector' => ['mj-html-attribute'],
+            'mj-button' => [],
+            'mj-divider' => [],
+            'mj-image' => [],
+            'mj-raw' => [],
+            'mj-spacer' => [],
+            'mj-table' => [],
+            'mj-text' => [],
         ]);
 
         return $registry;

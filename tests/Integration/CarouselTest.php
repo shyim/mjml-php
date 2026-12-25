@@ -29,4 +29,29 @@ final class CarouselTest extends AbstractIntegrationTest
 
         self::assertSame(['none', 'none', 'none'], $displayValues);
     }
+
+    public function testOutlookFallbackConditionalIsNotCorrupted(): void
+    {
+        $mjml = '
+        <mjml>
+          <mj-body>
+            <mj-section>
+              <mj-column>
+                <mj-carousel>
+                  <mj-carousel-image src="https://example.com/1.jpg" />
+                  <mj-carousel-image src="https://example.com/2.jpg" />
+                </mj-carousel>
+              </mj-column>
+            </mj-section>
+          </mj-body>
+        </mjml>';
+
+        $html = $this->renderMjml($mjml);
+
+        self::assertStringContainsString('<!--[if !mso]><!--><div class="mj-carousel">', $html);
+        self::assertStringContainsString('<!--<![endif]--><!--[if mso]><div class="mj-carousel-image mj-carousel-image-1">', $html);
+        self::assertStringNotContainsString('<!--[if !mso | IE]>', $html);
+        self::assertStringNotContainsString('<!--[if mso | IE]><div class="mj-carousel-image', $html);
+        self::assertStringNotContainsString('<!--<div class="mj-carousel-image', $html);
+    }
 }

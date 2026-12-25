@@ -24,8 +24,6 @@ final class MjAccordionText extends BodyComponent
             'background-color' => 'color',
             'font-size' => 'unit(px)',
             'font-family' => 'string',
-            'element-font-family' => 'string',
-            'accordion-font-family' => 'string',
             'font-weight' => 'string',
             'letter-spacing' => 'unitWithNegative(px,em)',
             'line-height' => 'unit(px,%,)',
@@ -36,7 +34,6 @@ final class MjAccordionText extends BodyComponent
             'padding-top' => 'unit(px,%)',
             'padding' => 'unit(px,%){1,4}',
             'css-class' => 'string',
-            'border' => 'string',
         ];
     }
 

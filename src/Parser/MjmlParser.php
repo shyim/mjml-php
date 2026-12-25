@@ -194,6 +194,7 @@ final class MjmlParser
         }
 
         $type = $element->getAttribute('type');
+        $line = $element->getLineNo();
 
         // CSS and HTML includes are handled differently
         if ($type === 'css' || $type === 'html') {
@@ -202,11 +203,12 @@ final class MjmlParser
                 $type,
                 $element->getAttribute('css-inline') === 'inline',
                 $currentFile,
+                $line,
             );
         }
 
         // MJML include (default type)
-        return $this->handleMjmlInclude($path, $currentFile);
+        return $this->handleMjmlInclude($path, $currentFile, $line);
     }
 
     /**
@@ -214,25 +216,33 @@ final class MjmlParser
      *
      * @return list<Node>
      */
-    private function handleCssHtmlInclude(string $path, string $type, bool $cssInline, ?string $currentFile): array
+    private function handleCssHtmlInclude(string $path, string $type, bool $cssInline, ?string $currentFile, int $line = 0): array
     {
         // Security: decode URL-encoded paths and check for dangerous patterns
         $decoded = $this->fullyDecode($path);
 
         if (!$this->isPathSafe($decoded)) {
-            return [new Node(tagName: 'mj-raw', content: '<!-- mj-include denied -->', file: $currentFile)];
+            return [new Node(tagName: 'mj-raw', content: '<!-- mj-include denied -->', file: $currentFile, line: $line)];
         }
 
         $absolutePath = $this->resolvePath($decoded, $currentFile);
 
         if (!$this->isPathAllowed($absolutePath)) {
-            return [new Node(tagName: 'mj-raw', content: '<!-- mj-include denied -->', file: $currentFile)];
+            return [new Node(tagName: 'mj-raw', content: '<!-- mj-include denied -->', file: $currentFile, line: $line)];
         }
 
         $fileContent = $this->readFile($absolutePath);
 
         if ($fileContent === null) {
-            return [new Node(tagName: 'mj-raw', content: "<!-- mj-include fails to read file : {$path} at {$absolutePath} -->", file: $currentFile)];
+            return [new Node(
+                tagName: 'mj-raw',
+                content: "<!-- mj-include fails to read file : {$path} at {$absolutePath} -->",
+                file: $currentFile,
+                line: $line,
+                errors: [
+                    ['type' => 'include', 'params' => ['file' => $path, 'partialPath' => $absolutePath]],
+                ],
+            )];
         }
 
         if ($type === 'html') {
@@ -260,19 +270,19 @@ final class MjmlParser
      *
      * @return list<Node>|null
      */
-    private function handleMjmlInclude(string $path, ?string $currentFile): ?array
+    private function handleMjmlInclude(string $path, ?string $currentFile, int $line = 0): ?array
     {
         // Security: decode URL-encoded paths and check for dangerous patterns
         $decoded = $this->fullyDecode($path);
 
         if (!$this->isPathSafe($decoded)) {
-            return [new Node(tagName: 'mj-raw', content: '<!-- mj-include denied -->', file: $currentFile)];
+            return [new Node(tagName: 'mj-raw', content: '<!-- mj-include denied -->', file: $currentFile, line: $line)];
         }
 
         $absolutePath = $this->resolvePath($decoded, $currentFile);
 
         if (!$this->isPathAllowed($absolutePath)) {
-            return [new Node(tagName: 'mj-raw', content: '<!-- mj-include denied -->', file: $currentFile)];
+            return [new Node(tagName: 'mj-raw', content: '<!-- mj-include denied -->', file: $currentFile, line: $line)];
         }
 
         // Circular include detection
@@ -286,7 +296,15 @@ final class MjmlParser
 
         if ($fileContent === null) {
             array_pop($this->includeStack);
-            return [new Node(tagName: 'mj-raw', content: "<!-- mj-include fails to read file : {$path} at {$absolutePath} -->", file: $currentFile)];
+            return [new Node(
+                tagName: 'mj-raw',
+                content: "<!-- mj-include fails to read file : {$path} at {$absolutePath} -->",
+                file: $currentFile,
+                line: $line,
+                errors: [
+                    ['type' => 'include', 'params' => ['file' => $path, 'partialPath' => $absolutePath]],
+                ],
+            )];
         }
 
         // If content doesn't have <mjml> wrapper, add one

@@ -11,6 +11,10 @@ final readonly class MjmlOptions
     /**
      * @param array<string, string> $fonts Font name => URL map
      * @param list<string>|null $includePath Additional root directories allowed for mj-include
+     * @param array<string, mixed>|null $minifyOptions htmlnano-compatible options (collapseWhitespace, minifyCss/minifyCSS, removeEmptyAttributes, removeComments)
+     * @param array<string, mixed>|null $juiceOptions CSS inliner options (applyStyleTags, removeStyleTags)
+     * @param (callable(string, \MjmlPHP\Context\GlobalContext, MjmlOptions): string)|null $skeleton Custom HTML skeleton builder
+     * @param array<mixed>|null $templateSyntax Template delimiters protected inside CSS
      */
     public function __construct(
         public ValidationLevel $validationLevel = ValidationLevel::Strict,
@@ -29,5 +33,13 @@ final readonly class MjmlOptions
         public ?string $filePath = null,
         public bool $ignoreIncludes = true,
         public ?array $includePath = null,
+        public bool $printerSupport = false,
+        public ?array $minifyOptions = null,
+        public ?array $juiceOptions = null,
+        public mixed $skeleton = null,
+        public ?string $actualPath = null,
+        public bool $sanitizeStyles = false,
+        public ?array $templateSyntax = null,
+        public bool $allowMixedSyntax = false,
     ) {}
 }

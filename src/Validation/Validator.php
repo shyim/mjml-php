@@ -6,6 +6,7 @@ namespace MjmlPHP\Validation;
 
 use MjmlPHP\Component\ComponentRegistry;
 use MjmlPHP\Parser\Node;
+use MjmlPHP\Validation\Rule\ErrorAttrRule;
 use MjmlPHP\Validation\Rule\ValidAttributesRule;
 use MjmlPHP\Validation\Rule\ValidChildrenRule;
 use MjmlPHP\Validation\Rule\ValidTagRule;
@@ -31,6 +32,7 @@ final class Validator
             new ValidAttributesRule(),
             new ValidChildrenRule(),
             new ValidTypesRule(),
+            new ErrorAttrRule(),
         ];
     }
 

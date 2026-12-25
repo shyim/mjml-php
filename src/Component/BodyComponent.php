@@ -190,6 +190,7 @@ abstract class BodyComponent extends AbstractComponent
 
         $output = '';
         $childContext = $this->getChildContext();
+        $parentMjClass = $this->getNextParentMjClass();
 
         foreach ($children as $index => $child) {
             $componentClass = $this->registry->get($child->tagName);
@@ -224,6 +225,7 @@ abstract class BodyComponent extends AbstractComponent
                 gutter: $childContext->gutter,
                 direction: $childContext->direction,
                 isInGroup: $childContext->isInGroup,
+                parentMjClass: $parentMjClass,
             );
 
             /** @var BodyComponent $component */

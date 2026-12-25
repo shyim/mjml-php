@@ -40,7 +40,6 @@ final class MjNavbarLink extends BodyComponent
             'text-decoration' => 'string',
             'text-transform' => 'string',
             'css-class' => 'string',
-            'navbarBaseUrl' => 'string',
         ];
     }
 

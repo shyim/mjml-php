@@ -49,6 +49,21 @@ final class SkeletonTest extends TestCase
         yield 'with all style sources' => [$ctx, 3];
     }
 
+    public function testPreviewIsNotDoubleEscaped(): void
+    {
+        $context = new GlobalContext();
+        $context->setPreview('Preview &lt;text&gt; &amp; more');
+
+        $html = (new Skeleton())->build('', $context, new MjmlOptions());
+
+        self::assertStringContainsString(
+            '<div style="display:none;font-size:1px;color:#ffffff;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;">Preview &lt;text&gt; &amp; more</div>',
+            $html,
+        );
+        self::assertStringNotContainsString('&amp;lt;', $html);
+        self::assertStringNotContainsString('&amp;amp;', $html);
+    }
+
     #[DataProvider('styleCountProvider')]
     public function testCorrectNumberOfStyleTags(GlobalContext $context, int $expectedStyleCount): void
     {
@@ -64,5 +79,66 @@ final class SkeletonTest extends TestCase
         // The conditional comment style tags (<!--[if mso]> and <!--[if lte mso 11]>)
         // are not parsed by DOMDocument, matching the JS test behavior with cheerio
         self::assertSame($expectedStyleCount, $styleTags->length);
+    }
+
+    public function testPrinterSupportEmitsPrintMediaQueryBlock(): void
+    {
+        $context = new GlobalContext();
+        $context->addMediaQuery('col-a', '{ width: 50% !important; max-width: 50%; }');
+
+        $skeleton = new Skeleton();
+        $withoutPrinterSupport = $skeleton->build('', $context, new MjmlOptions());
+        $withPrinterSupport = $skeleton->build('', $context, new MjmlOptions(printerSupport: true));
+
+        self::assertStringNotContainsString('@media only print', $withoutPrinterSupport);
+        self::assertStringContainsString(
+            "    <style type=\"text/css\">\n"
+            . "      @media only print {\n"
+            . "        .col-a { width: 50% !important; max-width: 50%; }\n"
+            . "      }\n"
+            . "    </style>",
+            $withPrinterSupport,
+        );
+    }
+
+    public function testMediaQueriesWithIdenticalRulesAreGrouped(): void
+    {
+        $context = new GlobalContext();
+        $context->addMediaQuery('col-a', '{ width: 50% !important; max-width: 50%; }');
+        $context->addMediaQuery('col-b', '{ width: 50% !important; max-width: 50%; }');
+        $context->addMediaQuery('col-c', '{ width: 100% !important; max-width: 100%; }');
+        $context->setForceOWADesktop(true);
+
+        $html = (new Skeleton())->build('', $context, new MjmlOptions());
+
+        self::assertStringContainsString(
+            '.col-a, .col-b { width: 50% !important; max-width: 50%; }',
+            $html,
+        );
+        self::assertStringContainsString(
+            '.moz-text-html .col-a, .moz-text-html .col-b { width: 50% !important; max-width: 50%; }',
+            $html,
+        );
+        self::assertStringContainsString(
+            '[owa] .col-a, .col-b { width: 50% !important; max-width: 50%; }',
+            $html,
+        );
+        self::assertStringContainsString(
+            '.col-c { width: 100% !important; max-width: 100%; }',
+            $html,
+        );
+    }
+
+    public function testForceOWADesktopAddsPrefixedMediaQueries(): void
+    {
+        $context = new GlobalContext();
+        $context->addMediaQuery('col-a', '{ width: 50% !important; max-width: 50%; }');
+
+        $withoutOwa = (new Skeleton())->build('', $context, new MjmlOptions());
+        self::assertStringNotContainsString('[owa]', $withoutOwa);
+
+        $context->setForceOWADesktop(true);
+        $withOwa = (new Skeleton())->build('', $context, new MjmlOptions());
+        self::assertStringContainsString('[owa] .col-a { width: 50% !important; max-width: 50%; }', $withOwa);
     }
 }

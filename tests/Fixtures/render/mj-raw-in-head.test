@@ -1,0 +1,20 @@
+--MJML--
+<mjml>
+  <mj-head>
+    <mj-raw><meta name="color-scheme" content="light dark"></mj-raw>
+  </mj-head>
+  <mj-body>
+    <mj-section>
+      <mj-column>
+        <mj-text>Hello</mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>
+
+--HTML--
+<meta name="color-scheme" content="light dark">
+Hello
+
+--OPTIONS--
+validationLevel: strict

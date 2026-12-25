@@ -69,8 +69,8 @@ final class ValidTypesRule implements ValidationRuleInterface
 
     private function validateColor(string $value): ?string
     {
-        // Allow transparent
-        if ($value === 'transparent' || $value === 'none') {
+        // Allow transparent and inherit (both listed in MJML's named color set)
+        if ($value === 'transparent' || $value === 'inherit') {
             return null;
         }
 

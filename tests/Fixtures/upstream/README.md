@@ -47,4 +47,4 @@ Not imported because they are not applicable to this PHP port or need unsupporte
 
 - `ignore-includes-cli.test.js`, `include-path-cli.test.js`, `watch-cli.test.js`: upstream Node CLI/watch tests; this package has a separate PHP CLI covered by `tests/Unit/Cli/CliTest.php`.
 - `preprocessors.test.js`: upstream parser callback option is not part of `MjmlOptions`.
-- template syntax sanitization error/minifyCss variants requiring `sanitizeStyles`, `templateSyntax`, `allowMixedSyntax`, or `minifyOptions`: these options are not part of this PHP renderer. Stable template-token preservation is covered by `render/template-syntax-preservation.test`.
+- The remaining template syntax sanitization error/minifyCss variants are covered by `tests/Unit/Helper/TemplateSyntaxTest.php`, `tests/Unit/Renderer/HtmlMinifierTest.php`, and `tests/Integration/PostProcessingOptionsTest.php`; stable template-token preservation is covered by `render/template-syntax-preservation.test`.
