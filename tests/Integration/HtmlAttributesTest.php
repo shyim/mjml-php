@@ -72,4 +72,37 @@ final class HtmlAttributesTest extends AbstractIntegrationTest
         sort($sorted);
         self::assertSame($sorted, $indexes, 'Mj-raws should keep same positions');
     }
+
+    public function testHtmlAttributesSupportFullCssSelectors(): void
+    {
+        $mjml = '
+<mjml>
+  <mj-head>
+    <mj-html-attributes>
+      <mj-selector path=".box > div, .other div">
+        <mj-html-attribute name="data-x">1</mj-html-attribute>
+      </mj-selector>
+      <mj-selector path="td:first-child">
+        <mj-html-attribute name="data-first">yes</mj-html-attribute>
+      </mj-selector>
+    </mj-html-attributes>
+  </mj-head>
+  <mj-body>
+    <mj-section>
+      <mj-column>
+        <mj-text css-class="box">A</mj-text>
+        <mj-text css-class="other">B</mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>';
+
+        $html = $this->renderMjml($mjml);
+
+        self::assertSame(
+            ['1', '1'],
+            $this->collectAttributeValues($html, '.box > div, .other div', 'data-x'),
+        );
+        self::assertNotSame([], $this->collectAttributeValues($html, 'td:first-child', 'data-first'));
+    }
 }

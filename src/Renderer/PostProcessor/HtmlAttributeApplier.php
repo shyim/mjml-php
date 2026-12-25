@@ -42,6 +42,16 @@ final class HtmlAttributeApplier
         $doc->loadHTML($wrappedHtml, \LIBXML_HTML_NOIMPLIED | \LIBXML_HTML_NODEFDTD | \LIBXML_NONET);
         $libxml->collect(restorePrevious: true);
 
+        // Newer libxml2 versions turn the XML declaration into a comment node,
+        // which saveHTML() would otherwise emit as `<!--?xml encoding="UTF-8"-->`.
+        foreach (iterator_to_array($doc->childNodes) as $child) {
+            if ($child instanceof \DOMProcessingInstruction && $child->target === 'xml') {
+                $doc->removeChild($child);
+            } elseif ($child instanceof \DOMComment && str_contains($child->data, '?xml encoding="UTF-8"')) {
+                $doc->removeChild($child);
+            }
+        }
+
         $xpath = new \DOMXPath($doc);
 
         foreach ($htmlAttributes as $selector => $attributes) {
@@ -79,7 +89,11 @@ final class HtmlAttributeApplier
         }
 
         // Remove the XML encoding declaration we added
-        $result = str_replace('<?xml encoding="UTF-8">', '', $result);
+        $result = str_replace(
+            ['<?xml encoding="UTF-8">', '<!--?xml encoding="UTF-8"-->'],
+            '',
+            $result,
+        );
 
         // DOMDocument wraps content in html/body tags when using loadHTML,
         // so we need to extract just the inner content
@@ -96,9 +110,10 @@ final class HtmlAttributeApplier
     }
 
     /**
-     * Convert a basic CSS selector to an XPath expression.
+     * Convert a CSS selector to an XPath expression.
      *
-     * Supports: tag selectors, .class selectors, #id selectors, descendant combinators, and combinations.
+     * Supports the full CSS selector syntax (combinators, selector lists,
+     * pseudo-classes, attribute selectors) via symfony/css-selector.
      */
     private static function cssToXPath(string $selector): ?string
     {
@@ -108,97 +123,12 @@ final class HtmlAttributeApplier
             return null;
         }
 
-        // Split by whitespace for descendant combinator support
-        $tokens = preg_split('/\s+/', $selector);
-        if ($tokens === false) {
+        try {
+            // Use an absolute prefix so selectors are evaluated against the
+            // whole document rather than only the first root element.
+            return (new \Symfony\Component\CssSelector\CssSelectorConverter())->toXPath($selector, '//');
+        } catch (\Symfony\Component\CssSelector\Exception\ExceptionInterface) {
             return null;
         }
-
-        $xpath = '';
-        foreach ($tokens as $token) {
-            $xpath .= '//' . self::tokenToXPath($token);
-        }
-
-        return $xpath;
-    }
-
-    private static function tokenToXPath(string $token): string
-    {
-        $tag = '*';
-        $conditions = [];
-
-        // Extract tag name (must be at the start)
-        if (preg_match('/^([a-zA-Z][a-zA-Z0-9-]*)/', $token, $m)) {
-            $tag = $m[1];
-            $token = substr($token, strlen($m[1]));
-        }
-
-        // Extract all class, id, and attribute selectors
-        while ($token !== '') {
-            if ($token[0] === '.') {
-                if (preg_match('/^\.([a-zA-Z0-9_-]+)/', $token, $m)) {
-                    $conditions[] = 'contains(concat(" ", normalize-space(@class), " "), ' . self::xpathLiteral(' ' . $m[1] . ' ') . ')';
-                    $token = substr($token, strlen($m[0]));
-                } else {
-                    break;
-                }
-            } elseif ($token[0] === '#') {
-                if (preg_match('/^#([a-zA-Z0-9_-]+)/', $token, $m)) {
-                    $conditions[] = '@id=' . self::xpathLiteral($m[1]);
-                    $token = substr($token, strlen($m[0]));
-                } else {
-                    break;
-                }
-            } elseif ($token[0] === '[') {
-                if (preg_match('/^\[([a-zA-Z_][a-zA-Z0-9_-]*)(?:="([^"]*)")?\]/', $token, $m)) {
-                    if (isset($m[2])) {
-                        $conditions[] = '@' . $m[1] . '=' . self::xpathLiteral($m[2]);
-                    } else {
-                        $conditions[] = '@' . $m[1];
-                    }
-                    $token = substr($token, strlen($m[0]));
-                } else {
-                    break;
-                }
-            } else {
-                break;
-            }
-        }
-
-        if ($conditions !== []) {
-            return $tag . '[' . implode(' and ', $conditions) . ']';
-        }
-
-        return $tag;
-    }
-
-    /**
-     * Safely quote a string for use as an XPath 1.0 literal.
-     *
-     * XPath 1.0 has no escape syntax inside string literals, so a value
-     * containing both single and double quotes must be split via concat().
-     */
-    private static function xpathLiteral(string $value): string
-    {
-        if (!str_contains($value, "'")) {
-            return "'" . $value . "'";
-        }
-
-        if (!str_contains($value, '"')) {
-            return '"' . $value . '"';
-        }
-
-        // Contains both quote types — split on single quotes and rejoin via concat()
-        $parts = [];
-        foreach (explode("'", $value) as $i => $segment) {
-            if ($i > 0) {
-                $parts[] = '"\'"';
-            }
-            if ($segment !== '') {
-                $parts[] = "'" . $segment . "'";
-            }
-        }
-
-        return 'concat(' . implode(',', $parts) . ')';
     }
 }
