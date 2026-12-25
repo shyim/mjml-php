@@ -18,6 +18,7 @@ final class RenderContext
         public readonly ?string $gutter = null,
         public readonly ?string $direction = null,
         public readonly bool $isInGroup = false,
+        public readonly string $parentMjClass = '',
     ) {}
 
     public function withContainerWidth(string $containerWidth): self
@@ -34,6 +35,25 @@ final class RenderContext
             gutter: $this->gutter,
             direction: $this->direction,
             isInGroup: $this->isInGroup,
+            parentMjClass: $this->parentMjClass,
+        );
+    }
+
+    public function withParentMjClass(string $parentMjClass): self
+    {
+        return new self(
+            containerWidth: $this->containerWidth,
+            first: $this->first,
+            last: $this->last,
+            index: $this->index,
+            sibling: $this->sibling,
+            nonRawSiblings: $this->nonRawSiblings,
+            sectionGap: $this->sectionGap,
+            columnGap: $this->columnGap,
+            gutter: $this->gutter,
+            direction: $this->direction,
+            isInGroup: $this->isInGroup,
+            parentMjClass: $parentMjClass,
         );
     }
 }

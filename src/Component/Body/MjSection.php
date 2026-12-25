@@ -67,6 +67,7 @@ class MjSection extends BodyComponent
             columnGap: $this->renderContext->columnGap,
             gutter: $this->getAttribute('gutter'),
             direction: $this->getAttribute('direction'),
+            parentMjClass: $this->renderContext->parentMjClass,
         );
     }
 

@@ -66,6 +66,7 @@ final class MjGroup extends BodyComponent
             gutter: $this->renderContext->gutter,
             direction: $this->getAttribute('direction'),
             isInGroup: true,
+            parentMjClass: $this->renderContext->parentMjClass,
         );
     }
 

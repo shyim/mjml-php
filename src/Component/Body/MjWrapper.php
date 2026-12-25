@@ -32,6 +32,7 @@ final class MjWrapper extends MjSection
             columnGap: $this->renderContext->columnGap,
             gutter: $this->getAttribute('gutter'),
             direction: $this->getAttribute('direction'),
+            parentMjClass: $this->renderContext->parentMjClass,
         );
     }
 
