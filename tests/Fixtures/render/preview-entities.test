@@ -1,0 +1,20 @@
+--MJML--
+<mjml>
+  <mj-head>
+    <mj-preview>Preview &lt;text&gt; &amp; more</mj-preview>
+  </mj-head>
+  <mj-body>
+    <mj-section>
+      <mj-column>
+        <mj-text>Hi</mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>
+
+--HTML--
+>Preview &lt;text&gt; &amp; more</div>
+
+--HTML-NOT--
+&amp;lt;
+&amp;amp;

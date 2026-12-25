@@ -24,6 +24,15 @@ class MjHeadComponentsTest extends AbstractIntegrationTest
         self::assertStringContainsString('display:none', $html);
     }
 
+    public function testMjPreviewPreservesHtmlEntities(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-head><mj-preview>Preview &lt;text&gt; &amp; more</mj-preview></mj-head><mj-body><mj-section><mj-column><mj-text>Content</mj-text></mj-column></mj-section></mj-body></mjml>');
+
+        self::assertStringContainsString('>Preview &lt;text&gt; &amp; more</div>', $html);
+        self::assertStringNotContainsString('&amp;lt;', $html);
+        self::assertStringNotContainsString('&amp;amp;', $html);
+    }
+
     public function testMjFontAddsFontImportTags(): void
     {
         $html = $this->renderMjml('<mjml><mj-head><mj-font name="Roboto" href="https://fonts.googleapis.com/css?family=Roboto" /></mj-head><mj-body><mj-section><mj-column><mj-text font-family="Roboto">Content</mj-text></mj-column></mj-section></mj-body></mjml>');
