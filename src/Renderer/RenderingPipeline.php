@@ -189,6 +189,11 @@ final class RenderingPipeline
 
             if ($component instanceof HeadComponent) {
                 $component->handler();
+                continue;
+            }
+
+            if ($component instanceof BodyComponent && $component::isRawElement()) {
+                $globalContext->addHeadRaw($component->getContent());
             }
         }
     }
