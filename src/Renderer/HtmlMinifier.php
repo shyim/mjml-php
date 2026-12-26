@@ -78,7 +78,8 @@ final class HtmlMinifier
 
         $cssEnabled = self::isCssMinifyEnabled($options);
         if ($cssEnabled) {
-            self::minifyCssInTree($nodes, $syntaxes);
+            $styleCache = [];
+            self::minifyCssInTree($nodes, $syntaxes, $styleCache);
         }
 
         $removeComments = $options['removeComments'] ?? ($keepComments ? false : 'safe');
@@ -124,8 +125,9 @@ final class HtmlMinifier
     /**
      * @param list<mixed> $nodes
      * @param list<array{prefix: string, suffix: string}> $syntaxes
+     * @param array<string, string> $styleCache
      */
-    private static function minifyCssInTree(array &$nodes, array $syntaxes): void
+    private static function minifyCssInTree(array &$nodes, array $syntaxes, array &$styleCache): void
     {
         foreach ($nodes as $index => $node) {
             if (!is_array($node) || !isset($node['tag'])) {
@@ -150,11 +152,12 @@ final class HtmlMinifier
                     $nodes[$index]['children'] = [$minified];
                 }
             } elseif (isset($attrs['style']) && is_string($attrs['style']) && trim($attrs['style']) !== '') {
-                $nodes[$index]['attrs']['style'] = CssMinifier::minifyStyleAttribute($attrs['style'], $syntaxes);
+                $style = $attrs['style'];
+                $nodes[$index]['attrs']['style'] = $styleCache[$style] ??= CssMinifier::minifyStyleAttribute($style, $syntaxes);
             }
 
             $children = $nodes[$index]['children'];
-            self::minifyCssInTree($children, $syntaxes);
+            self::minifyCssInTree($children, $syntaxes, $styleCache);
             $nodes[$index]['children'] = $children;
         }
     }

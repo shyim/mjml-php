@@ -11,8 +11,9 @@ final class InlineStyleProcessor
     /**
      * @param array<string, mixed> $options
      * @param list<list<string>>|null $originalStyleOrder
+     * @param array<string, list<array{0: string, 1: string}>> $declarationCache
      */
-    public static function apply(string $html, string $css, array $options, ?array $originalStyleOrder = null): string
+    public static function apply(string $html, string $css, array $options, ?array $originalStyleOrder = null, array &$declarationCache = []): string
     {
         if (trim($css) === '') {
             return $html;
@@ -48,7 +49,7 @@ final class InlineStyleProcessor
                         continue;
                     }
 
-                    if (self::reorderStyleDeclarations($element, $originalProperties)) {
+                    if (self::reorderStyleDeclarations($element, $originalProperties, $declarationCache)) {
                         $changed = true;
                     }
                 }
@@ -56,7 +57,7 @@ final class InlineStyleProcessor
         }
 
         foreach ($elements as $element) {
-            if (self::applyAttributeShortcutsToElement($element, $options)) {
+            if (self::applyAttributeShortcutsToElement($element, $options, $declarationCache)) {
                 $changed = true;
             }
         }
@@ -75,6 +76,15 @@ final class InlineStyleProcessor
         return $serialized === false ? $html : $prefix . trim($serialized);
     }
 
+    /**
+     * @param array<string, list<array{0: string, 1: string}>> $declarationCache
+     * @return list<array{0: string, 1: string}>
+     */
+    private static function parseDeclarations(string $style, array &$declarationCache): array
+    {
+        return $declarationCache[$style] ??= CssRuleParser::parseDeclarations($style);
+    }
+
     private static function loadHtmlDocument(string $html): ?\DOMDocument
     {
         $document = new \DOMDocument('1.0', 'UTF-8');
@@ -87,9 +97,10 @@ final class InlineStyleProcessor
     }
 
     /**
+     * @param array<string, list<array{0: string, 1: string}>> $declarationCache
      * @return list<list<string>>
      */
-    public static function collectPropertyOrder(string $html): array
+    public static function collectPropertyOrder(string $html, array &$declarationCache = []): array
     {
         $document = self::loadHtmlDocument($html);
         if ($document === null || $document->documentElement === null) {
@@ -101,7 +112,7 @@ final class InlineStyleProcessor
             $properties = [];
             $style = $element->getAttribute('style');
             if ($style !== '') {
-                foreach (CssRuleParser::parseDeclarations($style) as [$property]) {
+                foreach (self::parseDeclarations($style, $declarationCache) as [$property]) {
                     $properties[] = strtolower($property);
                 }
             }
@@ -135,15 +146,16 @@ final class InlineStyleProcessor
      * Tijs's computed values.
      *
      * @param list<string> $originalProperties
+     * @param array<string, list<array{0: string, 1: string}>> $declarationCache
      */
-    private static function reorderStyleDeclarations(\DOMElement $element, array $originalProperties): bool
+    private static function reorderStyleDeclarations(\DOMElement $element, array $originalProperties, array &$declarationCache): bool
     {
         $style = $element->getAttribute('style');
         if ($style === '') {
             return false;
         }
 
-        $current = CssRuleParser::parseDeclarations($style);
+        $current = self::parseDeclarations($style, $declarationCache);
         if ($current === []) {
             return false;
         }
@@ -183,8 +195,9 @@ final class InlineStyleProcessor
 
     /**
      * @param array<string, mixed> $options
+     * @param array<string, list<array{0: string, 1: string}>> $declarationCache
      */
-    private static function applyAttributeShortcutsToElement(\DOMElement $element, array $options): bool
+    private static function applyAttributeShortcutsToElement(\DOMElement $element, array $options, array &$declarationCache): bool
     {
         $tag = strtoupper($element->tagName);
         $tableElements = ['TABLE', 'TH', 'TR', 'TD', 'CAPTION', 'COLGROUP', 'COL', 'THEAD', 'TBODY', 'TFOOT'];
@@ -214,7 +227,7 @@ final class InlineStyleProcessor
             $changed = true;
         }
 
-        $declarations = CssRuleParser::parseDeclarations($styleAttribute);
+        $declarations = self::parseDeclarations($styleAttribute, $declarationCache);
         if ($declarations === []) {
             return $changed;
         }

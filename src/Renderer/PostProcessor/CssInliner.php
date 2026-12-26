@@ -65,11 +65,12 @@ final class CssInliner
 
         $rulesCss = ($applyStyleTags ? $styleCss : '') . $extraCss;
 
-        $originalStyleOrder = InlineStyleProcessor::collectPropertyOrder($protected);
+        $declarationCache = [];
+        $originalStyleOrder = InlineStyleProcessor::collectPropertyOrder($protected, $declarationCache);
 
         $inliner = new CssToInlineStyles();
         $result = $inliner->convert($protected, $rulesCss);
-        $result = InlineStyleProcessor::apply($result, $rulesCss, $options, $originalStyleOrder);
+        $result = InlineStyleProcessor::apply($result, $rulesCss, $options, $originalStyleOrder, $declarationCache);
 
         // Restore. No stashed payload contains another payload's token, so the
         // order the placeholders are replaced in does not matter.

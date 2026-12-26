@@ -16,6 +16,44 @@ final class InlineStyleProcessorTest extends TestCase
         self::assertSame([[], [], [], ['padding', 'color', 'padding'], ['width', 'height']], InlineStyleProcessor::collectPropertyOrder($html));
     }
 
+    public function testPropertyOrderReusesOnlyIdenticalRawStyles(): void
+    {
+        $cache = [];
+        $html = '<html><head></head><body><div style="COLOR:red;"><span style="COLOR:red;">x</span><b style="color: red;">y</b></div></body></html>';
+        $order = InlineStyleProcessor::collectPropertyOrder($html, $cache);
+
+        self::assertSame([[], [], [], ['color'], ['color'], ['color']], $order);
+        self::assertSame([
+            'COLOR:red;' => [['COLOR', 'red']],
+            'color: red;' => [['color', 'red']],
+        ], $cache);
+    }
+
+    public function testSharedDeclarationsKeepImportantOptionsIndependent(): void
+    {
+        $html = '<html><head></head><body><table class="x" style="width:300px !important;"><tr><td>x</td></tr></table></body></html>';
+        $cache = [];
+        $order = InlineStyleProcessor::collectPropertyOrder($html, $cache);
+        $normal = InlineStyleProcessor::apply($html, '.x {color:red}', [], $order, $cache);
+        $preserved = InlineStyleProcessor::apply($html, '.x {color:red}', ['preserveImportant' => true], $order, $cache);
+
+        self::assertStringNotContainsString('!important', $normal);
+        self::assertStringContainsString('!important', $preserved);
+        self::assertStringContainsString('width="300"', $normal);
+        self::assertStringContainsString('width="300"', $preserved);
+        self::assertSame([['width', '300px !important']], $cache['width:300px !important;']);
+        self::assertSame([['width', '300px']], $cache['width:300px;']);
+    }
+
+    public function testEmptyParsedStylesAreReusable(): void
+    {
+        $cache = [];
+        $order = InlineStyleProcessor::collectPropertyOrder('<html><body><div style="broken"><span style="broken">x</span></div></body></html>', $cache);
+
+        self::assertSame([[], [], [], []], $order);
+        self::assertSame(['broken' => []], $cache);
+    }
+
     public function testUnmatchedOrEmptyCssReturnsOriginalBytes(): void
     {
         $html = '<!doctype html>\n<html><body><div style="color:red;">x</div></body></html>';

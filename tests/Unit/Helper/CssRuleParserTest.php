@@ -68,6 +68,18 @@ final class CssRuleParserTest extends TestCase
     public static function declarationsProvider(): iterable
     {
         yield 'empty' => ['', []];
+        yield 'plain declarations preserve colons and empty segments' => [
+            ';color:red;;;url:scheme:value;empty:;',
+            [['color', 'red'], ['url', 'scheme:value'], ['empty', '']],
+        ];
+        yield 'plain declarations preserve escaped semicolon behavior' => [
+            'value:a\\;b;color:red;',
+            [['value', 'a\\'], ['color', 'red']],
+        ];
+        yield 'plain declarations retain form feeds while trimming other control whitespace' => [
+            "\0color:\tred\0;\vwidth:\f100px\r;",
+            [['color', 'red'], ['width', "\f100px"]],
+        ];
         yield 'duplicates and casing retain their order' => [
             'color:red; COLOR:blue; color:green;',
             [['color', 'red'], ['COLOR', 'blue'], ['color', 'green']],

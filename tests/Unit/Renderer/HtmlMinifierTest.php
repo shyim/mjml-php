@@ -29,6 +29,40 @@ final class HtmlMinifierTest extends TestCase
         );
     }
 
+    public function testRepeatedStylesKeepIgnoredRegionsUntouched(): void
+    {
+        $html = '<div style="color: red;"><!-- htmlmin:ignore --><b style="color: red;"> raw </b><!-- htmlmin:ignore --><span style="color: red;">x</span></div>';
+
+        self::assertSame(
+            '<div style="color:red"><b style="color: red;"> raw </b><span style="color:red">x</span></div>',
+            HtmlMinifier::minify($html, true, [], TemplateSyntax::defaultSyntaxes()),
+        );
+    }
+
+    public function testRepeatedStylesRespectSyntaxAndOptionsOnEveryCall(): void
+    {
+        $html = '<div style="value: << a / b >>; padding: 1px;"><span style="value: << a / b >>; padding: 1px;">x</span></div>';
+        $custom = [['prefix' => '<<', 'suffix' => '>>']];
+
+        self::assertSame(
+            '<div style="value:<< a / b >>;padding:1px"><span style="value:<< a / b >>;padding:1px">x</span></div>',
+            HtmlMinifier::minify($html, true, [], $custom),
+        );
+        self::assertSame(
+            '<div style="value:<< a/b >>;padding:1px"><span style="value:<< a/b >>;padding:1px">x</span></div>',
+            HtmlMinifier::minify($html, true, [], TemplateSyntax::defaultSyntaxes()),
+        );
+        self::assertSame($html, HtmlMinifier::minify($html, true, ['minifyCss' => false], $custom));
+    }
+
+    public function testRepeatedStylesCanNormalizeToEmptyStrings(): void
+    {
+        self::assertSame(
+            '<div><span>x</span></div>',
+            HtmlMinifier::minify('<div style="color: ;"><span style="color: ;">x</span></div>', true, [], TemplateSyntax::defaultSyntaxes()),
+        );
+    }
+
     public function testKeepCommentsPreservesNormalComments(): void
     {
         $html = '<div><!-- remove me --><!-- keep me --></div>';
