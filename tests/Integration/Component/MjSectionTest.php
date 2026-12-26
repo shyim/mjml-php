@@ -4,11 +4,60 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Tests\Integration\Component;
 
+use MjmlPHP\Component\Body\MjSection;
 use MjmlPHP\Mjml;
+use MjmlPHP\MjmlOptions;
 use MjmlPHP\Tests\Integration\AbstractIntegrationTest;
+use MjmlPHP\Validation\ValidationLevel;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class MjSectionTest extends AbstractIntegrationTest
 {
+    /** @return iterable<string, array{string, bool, bool}> */
+    public static function backgroundModes(): iterable
+    {
+        foreach (['mj-section', 'mj-wrapper'] as $tag) {
+            yield $tag . ' default' => [$tag, false, false];
+            yield $tag . ' minify' => [$tag, true, false];
+            yield $tag . ' beautify' => [$tag, false, true];
+        }
+    }
+
+    #[DataProvider('backgroundModes')]
+    public function testSectionAndWrapperPreserveCssAndVmlPositions(string $tag, bool $minify, bool $beautify): void
+    {
+        $content = '<mj-column><mj-text>Position</mj-text></mj-column>';
+        if ($tag === 'mj-wrapper') {
+            $content = '<mj-section>' . $content . '</mj-section>';
+        }
+        $html = Mjml::render(
+            '<mjml><mj-body><' . $tag . ' background-url="/bg.png" background-size="cover" background-repeat="no-repeat"'
+            . ' background-position="bottom left" background-position-x="25%" background-position-y="75%" full-width="full-width">'
+            . $content . '</' . $tag . '></mj-body></mjml>',
+            new MjmlOptions(minify: $minify, beautify: $beautify),
+        )->html;
+
+        self::assertStringContainsString('origin="-0.25, 0.25"', $html);
+        self::assertStringContainsString('position="-0.25, 0.25"', $html);
+        self::assertStringContainsString('size="1,1" aspect="atleast"', $html);
+        self::assertStringContainsString('mso-width-percent:1000', $html);
+        self::assertMatchesRegularExpression('/background-position:\\s*25% 75%/', $html);
+    }
+
+    public function testBackgroundCalculationRetainsProtectedSubclassOverrides(): void
+    {
+        $html = Mjml::render(
+            '<mjml><mj-body><mj-positioned-section background-url="/bg.png" background-size="contain" background-repeat="no-repeat">'
+            . '<mj-column><mj-text>Custom position</mj-text></mj-column></mj-positioned-section></mj-body></mjml>',
+            new MjmlOptions(validationLevel: ValidationLevel::Skip),
+            [MjPositionedSection::class],
+        )->html;
+
+        self::assertStringContainsString('background-position:25% 75%', $html);
+        self::assertStringContainsString('origin="-0.25, 0.25"', $html);
+        self::assertStringContainsString('aspect="atmost"', $html);
+    }
+
     public function testBasicSectionRendersWithTableStructure(): void
     {
         $mjml = '
@@ -172,5 +221,18 @@ final class MjSectionTest extends AbstractIntegrationTest
 
         self::assertSame([], $result->errors);
         self::assertStringContainsString('mj-column-gutter-2-1-per-3-333333', $result->html);
+    }
+}
+
+final class MjPositionedSection extends MjSection
+{
+    public static function getComponentName(): string
+    {
+        return 'mj-positioned-section';
+    }
+
+    protected function getBackgroundPosition(): array
+    {
+        return ['posX' => '25%', 'posY' => '75%'];
     }
 }
