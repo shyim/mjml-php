@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Renderer\PostProcessor;
 
+use MjmlPHP\Helper\CssRuleParser;
 use Symfony\Component\CssSelector\CssSelectorConverter;
 use TijsVerkoyen\CssToInlineStyles\CssToInlineStyles;
 
@@ -212,7 +213,7 @@ final class CssInliner
             $properties = [];
             $style = $element->getAttribute('style');
             if ($style !== '') {
-                foreach (self::parseStyleDeclarations($style) as [$property]) {
+                foreach (CssRuleParser::parseDeclarations($style) as [$property]) {
                     $properties[] = strtolower($property);
                 }
             }
@@ -254,7 +255,7 @@ final class CssInliner
             return false;
         }
 
-        $current = self::parseStyleDeclarations($style);
+        $current = CssRuleParser::parseDeclarations($style);
         if ($current === []) {
             return false;
         }
@@ -302,13 +303,13 @@ final class CssInliner
         $xpath = new \DOMXPath($document);
         $matched = [];
 
-        foreach (self::parseCssRules($css) as $rule) {
+        foreach (CssRuleParser::parse($css) as $rule) {
             $prelude = $rule['prelude'];
             if ($prelude === '' || str_starts_with($prelude, '@')) {
                 continue;
             }
 
-            foreach (self::splitTopLevel($prelude, ',') as $selector) {
+            foreach (CssRuleParser::splitSelectors($prelude) as $selector) {
                 $selector = trim($selector);
                 if ($selector === '') {
                     continue;
@@ -379,7 +380,7 @@ final class CssInliner
             $changed = true;
         }
 
-        $declarations = self::parseStyleDeclarations($styleAttribute);
+        $declarations = CssRuleParser::parseDeclarations($styleAttribute);
         if ($declarations === []) {
             return $changed;
         }
@@ -435,64 +436,11 @@ final class CssInliner
         return $changed;
     }
 
-    /**
-     * @return list<array{0: string, 1: string}>
-     */
-    private static function parseStyleDeclarations(string $style): array
-    {
-        $declarations = [];
-        $length = strlen($style);
-        $start = 0;
-        $quote = null;
-        $paren = 0;
-        $brace = 0;
-
-        for ($i = 0; $i < $length; $i++) {
-            $char = $style[$i];
-
-            if ($quote !== null) {
-                if ($char === '\\') {
-                    $i++;
-                } elseif ($char === $quote) {
-                    $quote = null;
-                }
-                continue;
-            }
-
-            if ($char === '"' || $char === "'") {
-                $quote = $char;
-            } elseif ($char === '(') {
-                $paren++;
-            } elseif ($char === ')') {
-                $paren = max(0, $paren - 1);
-            } elseif ($char === '{') {
-                $brace++;
-            } elseif ($char === '}') {
-                $brace = max(0, $brace - 1);
-            } elseif ($char === ';' && $paren === 0 && $brace === 0) {
-                $declarations[] = substr($style, $start, $i - $start);
-                $start = $i + 1;
-            }
-        }
-
-        $declarations[] = substr($style, $start);
-
-        $result = [];
-        foreach ($declarations as $declaration) {
-            $parts = explode(':', trim($declaration), 2);
-            if (\count($parts) === 2) {
-                $result[] = [trim($parts[0]), trim($parts[1])];
-            }
-        }
-
-        return $result;
-    }
-
     private static function preserveNonInlinableRules(string $css): string
     {
         $preserved = [];
 
-        foreach (self::parseCssRules($css) as $rule) {
+        foreach (CssRuleParser::parse($css) as $rule) {
             $prelude = $rule['prelude'];
             if ($prelude === '') {
                 continue;
@@ -505,7 +453,7 @@ final class CssInliner
                 continue;
             }
 
-            $selectors = self::splitTopLevel($prelude, ',');
+            $selectors = CssRuleParser::splitSelectors($prelude);
             $firstSelector = trim($selectors[0] ?? '');
             if (preg_match('/:(?:hover|active|focus|visited|link)\b/i', $firstSelector) === 1) {
                 $preserved[] = $rule['raw'];
@@ -513,192 +461,6 @@ final class CssInliner
         }
 
         return implode("\n", $preserved);
-    }
-
-    /**
-     * @return list<array{prelude: string, raw: string}>
-     */
-    private static function parseCssRules(string $css): array
-    {
-        $rules = [];
-        $length = strlen($css);
-        $i = 0;
-
-        while ($i < $length) {
-            $i = self::skipCssTrivia($css, $i);
-            if ($i >= $length) {
-                break;
-            }
-
-            $start = $i;
-            $delimiter = self::findCssDelimiter($css, $i);
-            if ($delimiter === null) {
-                break;
-            }
-
-            if ($css[$delimiter] === ';') {
-                $i = $delimiter + 1;
-                continue;
-            }
-
-            $close = self::findClosingBrace($css, $delimiter);
-            if ($close === null) {
-                break;
-            }
-
-            $prelude = trim(substr($css, $start, $delimiter - $start));
-            $prelude = trim(preg_replace('/\/\*[\s\S]*?\*\//', '', $prelude) ?? $prelude);
-            $rules[] = [
-                'prelude' => $prelude,
-                'raw' => trim(substr($css, $start, $close - $start + 1)),
-            ];
-
-            $i = $close + 1;
-        }
-
-        return $rules;
-    }
-
-    private static function skipCssTrivia(string $css, int $i): int
-    {
-        $length = strlen($css);
-
-        while ($i < $length) {
-            if (ctype_space($css[$i])) {
-                $i++;
-                continue;
-            }
-
-            if ($css[$i] === '/' && ($css[$i + 1] ?? '') === '*') {
-                $end = strpos($css, '*/', $i + 2);
-                if ($end === false) {
-                    return $length;
-                }
-                $i = $end + 2;
-                continue;
-            }
-
-            break;
-        }
-
-        return $i;
-    }
-
-    private static function findCssDelimiter(string $css, int $i): ?int
-    {
-        $length = strlen($css);
-        $quote = null;
-
-        for (; $i < $length; $i++) {
-            $char = $css[$i];
-
-            if ($quote !== null) {
-                if ($char === '\\') {
-                    $i++;
-                } elseif ($char === $quote) {
-                    $quote = null;
-                }
-                continue;
-            }
-
-            if ($char === '"' || $char === "'") {
-                $quote = $char;
-            } elseif ($char === '/' && ($css[$i + 1] ?? '') === '*') {
-                $end = strpos($css, '*/', $i + 2);
-                if ($end === false) {
-                    return null;
-                }
-                $i = $end + 1;
-            } elseif ($char === '{' || $char === ';') {
-                return $i;
-            }
-        }
-
-        return null;
-    }
-
-    private static function findClosingBrace(string $css, int $open): ?int
-    {
-        $length = strlen($css);
-        $depth = 0;
-        $quote = null;
-
-        for ($i = $open; $i < $length; $i++) {
-            $char = $css[$i];
-
-            if ($quote !== null) {
-                if ($char === '\\') {
-                    $i++;
-                } elseif ($char === $quote) {
-                    $quote = null;
-                }
-                continue;
-            }
-
-            if ($char === '"' || $char === "'") {
-                $quote = $char;
-            } elseif ($char === '/' && ($css[$i + 1] ?? '') === '*') {
-                $end = strpos($css, '*/', $i + 2);
-                if ($end === false) {
-                    return null;
-                }
-                $i = $end + 1;
-            } elseif ($char === '{') {
-                $depth++;
-            } elseif ($char === '}') {
-                $depth--;
-                if ($depth === 0) {
-                    return $i;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function splitTopLevel(string $value, string $separator): array
-    {
-        $parts = [];
-        $length = strlen($value);
-        $start = 0;
-        $quote = null;
-        $paren = 0;
-        $bracket = 0;
-
-        for ($i = 0; $i < $length; $i++) {
-            $char = $value[$i];
-
-            if ($quote !== null) {
-                if ($char === '\\') {
-                    $i++;
-                } elseif ($char === $quote) {
-                    $quote = null;
-                }
-                continue;
-            }
-
-            if ($char === '"' || $char === "'") {
-                $quote = $char;
-            } elseif ($char === '(') {
-                $paren++;
-            } elseif ($char === ')') {
-                $paren = max(0, $paren - 1);
-            } elseif ($char === '[') {
-                $bracket++;
-            } elseif ($char === ']') {
-                $bracket = max(0, $bracket - 1);
-            } elseif ($char === $separator && $paren === 0 && $bracket === 0) {
-                $parts[] = substr($value, $start, $i - $start);
-                $start = $i + 1;
-            }
-        }
-
-        $parts[] = substr($value, $start);
-
-        return $parts;
     }
 
     /**

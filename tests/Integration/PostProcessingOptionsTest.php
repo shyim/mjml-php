@@ -8,6 +8,7 @@ use MjmlPHP\Context\GlobalContext;
 use MjmlPHP\Mjml;
 use MjmlPHP\MjmlOptions;
 use MjmlPHP\RenderException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class PostProcessingOptionsTest extends TestCase
@@ -210,6 +211,49 @@ final class PostProcessingOptionsTest extends TestCase
         ))->html;
         self::assertStringNotContainsString('.tag-only { font-weight: bold; }', $removeOnly);
         self::assertStringNotContainsString('font-weight: bold; font-size', $removeOnly);
+    }
+
+    /** @return iterable<string, array{bool, bool}> */
+    public static function cssRuleOutputModes(): iterable
+    {
+        yield 'default' => [false, false];
+        yield 'minified' => [true, false];
+        yield 'beautified' => [false, true];
+    }
+
+    #[DataProvider('cssRuleOutputModes')]
+    public function testComplexCssRulesPreserveInliningAndStyleOrderInEveryOutputMode(bool $minify, bool $beautify): void
+    {
+        $mjml = <<<'MJML'
+        <mjml>
+          <mj-head>
+            <mj-style inline="inline">.target { color:red !important; }</mj-style>
+            <mj-style>
+              .target/* selector */, [data-key="a,b"] { width:300px; }
+              .target:hover, .target { font-weight:bold; }
+              @media (max-width:420px) { .target { content:"}"; } }
+            </mj-style>
+          </mj-head>
+          <mj-body>
+            <mj-section>
+              <mj-column>
+                <mj-raw><table class="target" data-key="a,b" style="font-size:13px;"><tr><td>Hello rules</td></tr></table></mj-raw>
+              </mj-column>
+            </mj-section>
+          </mj-body>
+        </mjml>
+        MJML;
+        $html = Mjml::render($mjml, new MjmlOptions(
+            minify: $minify,
+            beautify: $beautify,
+            juiceOptions: ['applyStyleTags' => true, 'removeStyleTags' => true, 'preserveImportant' => true],
+        ))->html;
+
+        self::assertMatchesRegularExpression('/<table[^>]*width="300"/', $html);
+        self::assertMatchesRegularExpression('/style="[^"\n]*width:\s*300px;[^"\n]*font-size:\s*13px;[^"\n]*color:\s*red\s*!important/', $html);
+        self::assertStringContainsString('.target:hover', $html);
+        self::assertMatchesRegularExpression('/@media\s*\(max-width:\s*420px\)/', $html);
+        self::assertStringNotContainsString('.target/* selector */', $html);
     }
 
     public function testSanitizeStylesThrowsOnUnbalancedTokensWhenMinifying(): void
