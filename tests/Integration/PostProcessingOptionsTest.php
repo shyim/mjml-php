@@ -256,6 +256,18 @@ final class PostProcessingOptionsTest extends TestCase
         self::assertStringNotContainsString('.target/* selector */', $html);
     }
 
+    #[DataProvider('cssRuleOutputModes')]
+    public function testIndexedCascadeAndComplexSelectorsKeepInlinePrecedenceInEveryMode(bool $minify, bool $beautify): void
+    {
+        $mjml = '<mjml><mj-head><mj-style inline="inline">.block td{width:100px;background-color:green;color:red!important} #cell{height:20px}</mj-style></mj-head>'
+            . '<mj-body><mj-section><mj-column><mj-raw><table class="block"><tr><td id="cell" style="color:blue">Hi</td></tr></table></mj-raw></mj-column></mj-section></mj-body></mjml>';
+        $html = Mjml::render($mjml, new MjmlOptions(minify: $minify, beautify: $beautify))->html;
+
+        self::assertMatchesRegularExpression('/<td id="cell"[^>]*style="[^"\n]*color:\s*blue[^"\n]*"[^>]*width="100"[^>]*height="20"[^>]*bgcolor="green"/', $html);
+        self::assertStringNotContainsString('color:red', $html);
+        self::assertStringNotContainsString('color: red', $html);
+    }
+
     public function testSanitizeStylesThrowsOnUnbalancedTokensWhenMinifying(): void
     {
         $mjml = <<<'MJML'

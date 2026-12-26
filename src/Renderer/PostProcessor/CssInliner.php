@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Renderer\PostProcessor;
 
-use TijsVerkoyen\CssToInlineStyles\CssToInlineStyles;
-
 final class CssInliner
 {
     /**
@@ -66,10 +64,8 @@ final class CssInliner
         $rulesCss = ($applyStyleTags ? $styleCss : '') . $extraCss;
 
         $declarationCache = [];
-        $originalStyleOrder = InlineStyleProcessor::collectPropertyOrder($protected, $declarationCache);
-
-        $inliner = new CssToInlineStyles();
-        $result = $inliner->convert($protected, $rulesCss);
+        $originalStyleOrder = [];
+        $result = NativeCssInliner::convert($protected, $rulesCss, $originalStyleOrder, $declarationCache);
         $result = InlineStyleProcessor::apply($result, $rulesCss, $options, $originalStyleOrder, $declarationCache);
 
         // Restore. No stashed payload contains another payload's token, so the

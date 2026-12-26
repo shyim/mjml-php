@@ -103,7 +103,17 @@ final class InlineStyleProcessor
     public static function collectPropertyOrder(string $html, array &$declarationCache = []): array
     {
         $document = self::loadHtmlDocument($html);
-        if ($document === null || $document->documentElement === null) {
+
+        return $document === null ? [] : self::collectDocumentPropertyOrder($document, $declarationCache);
+    }
+
+    /**
+     * @param array<string, list<array{0: string, 1: string}>> $declarationCache
+     * @return list<list<string>>
+     */
+    public static function collectDocumentPropertyOrder(\DOMDocument $document, array &$declarationCache = []): array
+    {
+        if ($document->documentElement === null) {
             return [];
         }
 
@@ -142,8 +152,7 @@ final class InlineStyleProcessor
     /**
      * juice sorts final declarations by specificity ascending: non-important
      * CSS rule properties, then existing inline declarations, then !important
-     * declarations. Tijs keeps a different order, so reorder while keeping
-     * Tijs's computed values.
+     * declarations. Reorder without changing the cascade's computed values.
      *
      * @param list<string> $originalProperties
      * @param array<string, list<array{0: string, 1: string}>> $declarationCache
