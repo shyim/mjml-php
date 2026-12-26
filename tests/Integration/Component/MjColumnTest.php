@@ -119,6 +119,70 @@ final class MjColumnTest extends AbstractIntegrationTest
         self::assertStringContainsString('background-color:#cccccc;', $html);
     }
 
+    public function testOddGuttersPreserveWidthsPaddingAndMediaQueryOrder(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-body><mj-section padding="0" gutter="5px">'
+            . '<mj-column width="200.5px"><mj-text>A</mj-text></mj-column>'
+            . '<mj-column width="200.5px"><mj-text>B</mj-text></mj-column>'
+            . '<mj-column width="200.5px"><mj-text>C</mj-text></mj-column>'
+            . '</mj-section></mj-body></mjml>');
+
+        self::assertSame(1, $this->querySelectorAll($html, 'div.mj-column-px-198')->length);
+        self::assertSame(2, $this->querySelectorAll($html, 'div.mj-column-px-197')->length);
+        self::assertSame([
+            '0% 0% 0.416667% 0%',
+            '0.416667% 0% 0.416667% 0%',
+            '0.416667% 0% 0% 0%',
+        ], $this->collectStyleValues($html, 'div.mj-outlook-group-fix', 'padding'));
+        self::assertStringContainsString('width:201px;', $html);
+        self::assertMatchesRegularExpression(
+            '/\.mj-column-px-198[\s\S]*\.mj-column-gutter-3-1-px-5[\s\S]*\.mj-column-px-197[\s\S]*\.mj-column-gutter-3-2-px-5/',
+            $html,
+        );
+    }
+
+    public function testGroupedRtlGuttersPreserveMobileWidthsAndPadding(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-body><mj-section padding="0" gutter="5px"><mj-group direction="rtl">'
+            . '<mj-column width="200.5px"><mj-text>A</mj-text></mj-column>'
+            . '<mj-column width="200.5px"><mj-text>B</mj-text></mj-column>'
+            . '<mj-column width="200.5px"><mj-text>C</mj-text></mj-column>'
+            . '</mj-group></mj-section></mj-body></mjml>');
+        $selector = 'div.mj-column-px-198, div.mj-column-px-197';
+
+        self::assertSame(['33%', '32.833333%', '32.833333%'], $this->collectStyleValues($html, $selector, 'width'));
+        self::assertSame([
+            '0px 0px 0px 3px',
+            '0px 2px 0px 3px',
+            '0px 2px 0px 0px',
+        ], $this->collectStyleValues($html, $selector, 'padding'));
+        self::assertStringContainsString('mj-column-gutter-3-1-px-5-rtl', $html);
+    }
+
+    public function testRawSiblingsKeepTheirPositionsInGutterClassNames(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-body><mj-section padding="0" gutter="5px">'
+            . '<mj-raw><!-- before --></mj-raw>'
+            . '<mj-column width="200.5px"><mj-text>A</mj-text></mj-column>'
+            . '<mj-raw><!-- between A and B --></mj-raw>'
+            . '<mj-column width="200.5px"><mj-text>B</mj-text></mj-column>'
+            . '<mj-raw><!-- between B and C --></mj-raw>'
+            . '<mj-column width="200.5px"><mj-text>C</mj-text></mj-column>'
+            . '<mj-raw><!-- after --></mj-raw>'
+            . '</mj-section></mj-body></mjml>');
+
+        self::assertSame(1, $this->querySelectorAll($html, 'div.mj-column-px-197')->length);
+        self::assertSame(2, $this->querySelectorAll($html, 'div.mj-column-px-196')->length);
+        foreach ([2, 4, 6] as $position) {
+            self::assertSame(1, $this->querySelectorAll($html, 'div.mj-column-gutter-7-' . $position . '-px-5')->length);
+        }
+        self::assertSame([
+            '0.416667% 0% 0.416667% 0%',
+            '0.416667% 0% 0.416667% 0%',
+            '0.416667% 0% 0.416667% 0%',
+        ], $this->collectStyleValues($html, 'div.mj-outlook-group-fix', 'padding'));
+    }
+
     public function testThreeAutoColumnsUseJavaScriptNumberPrecision(): void
     {
         $html = $this->renderMjml('<mjml><mj-body><mj-section>'
