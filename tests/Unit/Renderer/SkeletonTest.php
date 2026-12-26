@@ -49,6 +49,31 @@ final class SkeletonTest extends TestCase
         yield 'with all style sources' => [$ctx, 3];
     }
 
+    public function testLazyStyleSourcesRemainOrderedBeforeRawHeadContent(): void
+    {
+        $calls = 0;
+        $context = new GlobalContext();
+        $context->addMediaQuery('column', '{width:100%}');
+        $context->addHeadStyle('named', static fn(string $breakpoint): string => '.named{width:' . $breakpoint . '}');
+        $context->addStyle('.tagged{color:red}');
+        $context->addComponentHeadStyle(static function (string $breakpoint) use ($context, &$calls): string {
+            $calls++;
+            $context->addHeadRaw('<meta name="lazy-style" content="' . $breakpoint . '">');
+
+            return '.component{width:' . $breakpoint . '}';
+        });
+        $context->setBreakpoint('700px');
+        $html = (new Skeleton())->build('<main>Body</main>', $context, new MjmlOptions());
+        $previous = -1;
+        foreach (['@media only screen', '.component{width:700px}', '.named{width:700px}', '.tagged{color:red}', '<meta name="lazy-style" content="700px">', '<main>Body</main>'] as $part) {
+            $position = strpos($html, $part);
+            self::assertNotFalse($position);
+            self::assertGreaterThan($previous, $position);
+            $previous = $position;
+        }
+        self::assertSame(1, $calls);
+    }
+
     public function testPreviewIsNotDoubleEscaped(): void
     {
         $context = new GlobalContext();
