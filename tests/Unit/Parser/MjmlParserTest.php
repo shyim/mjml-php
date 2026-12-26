@@ -911,6 +911,48 @@ final class MjmlParserTest extends TestCase
         self::assertSame([], $second->findFirstByTag('mj-head')?->children);
     }
 
+    public function testNestedIncludeEntitiesAndParserReuseAfterFailure(): void
+    {
+        $temporary = realpath(sys_get_temp_dir());
+        self::assertNotFalse($temporary);
+        $directory = $temporary . '/mjml-xml-input-' . bin2hex(random_bytes(4));
+        mkdir($directory);
+        $inner = $directory . '/inner.mjml';
+        $outer = $directory . '/outer.mjml';
+        file_put_contents($inner, '<mj-column data-entity="a&b&amp;c"><mj-text><a href="/p?a=1&b=2">Raw &amp; &</a></mj-text></mj-column>');
+        file_put_contents($outer, '<mjml><mj-head><mj-title>Nested &amp; &</mj-title></mj-head><mj-body><mj-include path="inner.mjml" /></mj-body></mjml>');
+        $parser = new MjmlParser(ComponentRegistry::withDefaults(), new MjmlOptions(filePath: $directory, ignoreIncludes: false));
+        $source = '<mjml><mj-body><mj-section><mj-include path="outer.mjml" /></mj-section></mj-body></mjml>';
+
+        try {
+            $root = $parser->parse($source);
+            $column = $root->findFirstByTag('mj-body')?->findFirstByTag('mj-section')?->findFirstByTag('mj-column');
+            self::assertNotNull($column);
+            self::assertSame('a&b&amp;c', $column->attributes['data-entity']);
+            self::assertSame('<a href="/p?a=1&b=2">Raw &amp; &</a>', $column->children[0]->content);
+            self::assertSame($inner, $column->file);
+            self::assertSame($column, $column->children[0]->parent);
+            self::assertSame('Nested &amp; &', $root->findFirstByTag('mj-head')?->findFirstByTag('mj-title')?->content);
+
+            file_put_contents($inner, '<mj-column>');
+            try {
+                $parser->parse($source);
+                self::fail('Expected malformed included markup to fail.');
+            } catch (ParseException $exception) {
+                self::assertStringContainsString($inner, $exception->getMessage());
+            }
+
+            $fresh = $parser->parse('<mjml><mj-body data-entity="&amp;" /></mjml>');
+            self::assertSame('&amp;', $fresh->children[0]->attributes['data-entity']);
+            self::assertNull($fresh->findFirstByTag('mj-head'));
+            self::assertFalse($parser->getLibxmlErrors()->hasFatalErrors());
+        } finally {
+            unlink($inner);
+            unlink($outer);
+            rmdir($directory);
+        }
+    }
+
     public function testIncludeResolverDistinguishesDeniedAndMissingFiles(): void
     {
         $directory = realpath(__DIR__ . '/../../Fixtures/render');
