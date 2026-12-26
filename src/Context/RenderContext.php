@@ -21,6 +21,24 @@ final class RenderContext
         public readonly string $parentMjClass = '',
     ) {}
 
+    public function forChild(int $index, int $sibling, int $nonRawSiblings, string $parentMjClass): self
+    {
+        return new self(
+            containerWidth: $this->containerWidth,
+            first: $index === 0,
+            last: $index + 1 === $sibling,
+            index: $index,
+            sibling: $sibling,
+            nonRawSiblings: $nonRawSiblings,
+            sectionGap: $this->sectionGap,
+            columnGap: $this->columnGap,
+            gutter: $this->gutter,
+            direction: $this->direction,
+            isInGroup: $this->isInGroup,
+            parentMjClass: $parentMjClass,
+        );
+    }
+
     public function withContainerWidth(string $containerWidth): self
     {
         return new self(
