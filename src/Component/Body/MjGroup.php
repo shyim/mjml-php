@@ -5,11 +5,27 @@ declare(strict_types=1);
 namespace MjmlPHP\Component\Body;
 
 use MjmlPHP\Component\BodyComponent;
+use MjmlPHP\Component\ComponentRegistry;
+use MjmlPHP\Context\GlobalContext;
 use MjmlPHP\Context\RenderContext;
-use MjmlPHP\Helper\WidthParser;
+use MjmlPHP\Layout\GroupLayout;
+use MjmlPHP\Parser\Node;
 
 final class MjGroup extends BodyComponent
 {
+    private readonly GroupLayout $layout;
+
+    public function __construct(Node $node, GlobalContext $globalContext, RenderContext $renderContext, ComponentRegistry $registry)
+    {
+        parent::__construct($node, $globalContext, $renderContext, $registry);
+
+        $this->layout = new GroupLayout(
+            $this->attributes,
+            $this->renderContext,
+            $this->getShorthandAttrValue('padding', 'left') + $this->getShorthandAttrValue('padding', 'right'),
+        );
+    }
+
     public static function getComponentName(): string
     {
         return 'mj-group';
@@ -34,32 +50,11 @@ final class MjGroup extends BodyComponent
 
     public function getChildContext(): RenderContext
     {
-        $parentWidth = $this->renderContext->containerWidth;
-        $nonRawSiblings = $this->renderContext->nonRawSiblings;
-
-        $paddingSize = $this->getShorthandAttrValue('padding', 'left')
-            + $this->getShorthandAttrValue('padding', 'right');
-
-        $width = $this->getAttribute('width');
-        if ($width === null) {
-            $containerWidth = ((float) $parentWidth / max($nonRawSiblings, 1)) . 'px';
-        } else {
-            $containerWidth = $width;
-        }
-
-        $parsed = WidthParser::parse($containerWidth);
-
-        if ($parsed['unit'] === '%') {
-            $containerWidth = ((float) $parentWidth * $parsed['value'] / 100 - $paddingSize) . 'px';
-        } else {
-            $containerWidth = ($parsed['value'] - $paddingSize) . 'px';
-        }
-
         // Group propagates the number of its own children as nonRawSiblings
         $childCount = \count($this->node->children);
 
         return new RenderContext(
-            containerWidth: $containerWidth,
+            containerWidth: $this->layout->getChildContainerWidth(),
             nonRawSiblings: $childCount,
             sectionGap: $this->renderContext->sectionGap,
             columnGap: $this->renderContext->columnGap,
@@ -90,91 +85,25 @@ final class MjGroup extends BodyComponent
         ];
     }
 
-    /**
-     * @return array{unit: string, parsedWidth: float}
-     */
-    private function getParsedWidth(): array
-    {
-        $nonRawSiblings = $this->renderContext->nonRawSiblings;
-        $width = $this->getAttribute('width');
-
-        if ($width === null) {
-            $width = (100 / max($nonRawSiblings, 1)) . '%';
-        }
-
-        $parsed = WidthParser::parse($width, parseFloatToInt: false);
-
-        return [
-            'unit' => $parsed['unit'],
-            'parsedWidth' => $parsed['value'],
-        ];
-    }
-
-    private function getParsedWidthString(): string
-    {
-        $parsed = $this->getParsedWidth();
-
-        return $parsed['parsedWidth'] . $parsed['unit'];
-    }
-
     public function getWidthAsPixel(): string
     {
-        $containerWidth = $this->renderContext->containerWidth;
-        $parsed = WidthParser::parse($this->getParsedWidthString());
-
-        if ($parsed['unit'] === '%') {
-            return ((float) $containerWidth * $parsed['value'] / 100) . 'px';
-        }
-
-        return $parsed['value'] . 'px';
+        return $this->layout->getWidthAsPixel();
     }
 
     private function getColumnClass(): string
     {
-        $parsed = $this->getParsedWidth();
+        $width = $this->layout->getWidthClass();
+        $unit = $width['unit'] === '%' ? '%' : 'px';
+        $this->globalContext->addMediaQuery(
+            $width['className'],
+            "{ width:{$width['width']}{$unit} !important; max-width: {$width['width']}{$unit}; }",
+        );
 
-        $className = match ($parsed['unit']) {
-            '%' => 'mj-column-per-' . str_replace('.', '-', (string) $parsed['parsedWidth']),
-            default => 'mj-column-px-' . str_replace('.', '-', (string) $parsed['parsedWidth']),
-        };
-
-        // Add className to media queries
-        if ($parsed['unit'] === '%') {
-            $this->globalContext->addMediaQuery(
-                $className,
-                "{ width:{$parsed['parsedWidth']}% !important; max-width: {$parsed['parsedWidth']}%; }",
-            );
-        } else {
-            $this->globalContext->addMediaQuery(
-                $className,
-                "{ width:{$parsed['parsedWidth']}px !important; max-width: {$parsed['parsedWidth']}px; }",
-            );
-        }
-
-        return $className;
+        return $width['className'];
     }
 
     public function render(): string
     {
-        $nonRawSiblings = $this->renderContext->nonRawSiblings;
-        $childContext = $this->getChildContext();
-        $groupWidth = (float) $childContext->containerWidth;
-        $containerWidth = $this->renderContext->containerWidth;
-
-        $getElementWidth = function (?string $width) use ($containerWidth, $nonRawSiblings, $groupWidth): string {
-            if ($width === null) {
-                return ((int) ((float) $containerWidth) / max((int) $nonRawSiblings, 1)) . 'px';
-            }
-
-            $parsed = WidthParser::parse($width);
-
-            if ($parsed['unit'] === '%') {
-                return (100 * $parsed['value'] / max($groupWidth, 1)) . 'px';
-            }
-
-            return $parsed['value'] . $parsed['unit'];
-        };
-
         $classesName = $this->getColumnClass() . ' mj-outlook-group-fix';
 
         $cssClass = $this->getAttribute('css-class');
@@ -199,7 +128,7 @@ final class MjGroup extends BodyComponent
 
         $output .= $this->renderChildren(
             attributes: ['mobileWidth' => 'mobileWidth'],
-            renderer: function (BodyComponent $component) use ($getElementWidth): string {
+            renderer: function (BodyComponent $component): string {
                 if ($component::isRawElement()) {
                     return $component->render();
                 }
@@ -214,7 +143,7 @@ final class MjGroup extends BodyComponent
                 $tdStyle = [
                     'align' => $component->getAttribute('align'),
                     'vertical-align' => $component->getAttribute('vertical-align'),
-                    'width' => $getElementWidth($widthValue),
+                    'width' => $this->layout->getElementWidth($widthValue),
                 ];
 
                 return '<!--[if mso | IE]><td' . $component->htmlAttributes(['style' => $tdStyle]) . ' ><![endif]-->'
