@@ -169,6 +169,35 @@ final class CssInlinerTest extends TestCase
         self::assertStringNotContainsString('background="', $result);
     }
 
+    public function testQuotedSelectorCommasStillMatchForAttributeShortcuts(): void
+    {
+        $html = '<html><body><table data-key="a,b" style="width:300px;"><tr><td data-key="a,b" style="height:100px;">x</td></tr></table></body></html>';
+        $result = CssInliner::inline($html, ['[data-key="a,b"], .unused { color:red; }']);
+
+        self::assertMatchesRegularExpression('/<table[^>]*width="300"/', $result);
+        self::assertMatchesRegularExpression('/<td[^>]*height="100"/', $result);
+    }
+
+    public function testStyleRemovalPreservesRawRulesUsingOnlyTheFirstSelector(): void
+    {
+        $kept = '.target:hover, .target { color:blue; }';
+        $removed = '.plain, .plain:hover { color:green; }';
+        $media = '@media print { .target { content:"}"; /* { } */ } }';
+        $html = '<html><head><style>/* leading */ ' . $kept . ' ' . $removed . ' ' . $media . '</style></head><body><div class="target">x</div></body></html>';
+        $result = CssInliner::inline($html, [], ['removeStyleTags' => true]);
+
+        self::assertStringContainsString('<style>' . $kept . "\n" . $media . '</style>', $result);
+        self::assertStringNotContainsString($removed, $result);
+    }
+
+    public function testEarlierAttributeShortcutsSurviveQuotedSemicolonConversion(): void
+    {
+        $html = '<html><body><table class="target" style="width:300px;background-image:url(\'/a;b.svg\');"><tr><td>x</td></tr></table></body></html>';
+        $result = CssInliner::inline($html, ['.target { color:red; }']);
+
+        self::assertMatchesRegularExpression('/<table[^>]*width="300"/', $result);
+    }
+
     public function testStylePropertyOrderMatchesJuiceSpecificitySort(): void
     {
         $html = '<html><head></head><body><td class="x" style="font-size:0px;padding:1px;">x</td></body></html>';
