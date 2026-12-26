@@ -215,6 +215,29 @@ final class CssInlinerTest extends TestCase
         self::assertSame($normal, CssInliner::inline($html, $css));
     }
 
+    public function testStyleDependentRulesMatchBeforeCascadeMutation(): void
+    {
+        $html = '<html><body><table class="x"><tr><td>Hi</td></tr></table></body></html>';
+        $result = CssInliner::inline($html, ['.x{width:100px}[style*="width"]{height:40px}']);
+
+        self::assertStringContainsString('<table class="x" style="width: 100px;" width="100">', $result);
+        self::assertStringNotContainsString('height:', $result);
+        self::assertStringNotContainsString('height="', $result);
+    }
+
+    public function testInlineValuePrecedenceAndOptionsRemainIndependent(): void
+    {
+        $html = '<html><body><table class="x" style="color:blue;width:50px;"><tr><td>Hi</td></tr></table></body></html>';
+        $css = ['.x{color:red!important;height:20px!important}'];
+        $normal = CssInliner::inline($html, $css);
+        $preserved = CssInliner::inline($html, $css, ['preserveImportant' => true, 'applyHeightAttributes' => false]);
+
+        self::assertStringContainsString('style="color: blue; width: 50px; height: 20px;" width="50" height="20"', $normal);
+        self::assertStringContainsString('style="color: blue; width: 50px; height: 20px!important;" width="50"', $preserved);
+        self::assertStringNotContainsString('height="20"', $preserved);
+        self::assertSame($normal, CssInliner::inline($html, $css));
+    }
+
     public function testStylePropertyOrderMatchesJuiceSpecificitySort(): void
     {
         $html = '<html><head></head><body><td class="x" style="font-size:0px;padding:1px;">x</td></body></html>';
