@@ -213,20 +213,7 @@ abstract class BodyComponent extends AbstractComponent
                 );
             }
 
-            $renderCtx = new RenderContext(
-                containerWidth: $childContext->containerWidth,
-                first: $index === 0,
-                last: $index + 1 === $sibling,
-                index: $index,
-                sibling: $sibling,
-                nonRawSiblings: $nonRawSiblings,
-                sectionGap: $childContext->sectionGap,
-                columnGap: $childContext->columnGap,
-                gutter: $childContext->gutter,
-                direction: $childContext->direction,
-                isInGroup: $childContext->isInGroup,
-                parentMjClass: $parentMjClass,
-            );
+            $renderCtx = $childContext->forChild($index, $sibling, $nonRawSiblings, $parentMjClass);
 
             /** @var BodyComponent $component */
             $component = new $componentClass(
