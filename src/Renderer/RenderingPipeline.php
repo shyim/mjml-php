@@ -11,15 +11,11 @@ use MjmlPHP\Component\ComponentRegistry;
 use MjmlPHP\Component\HeadComponent;
 use MjmlPHP\Context\GlobalContext;
 use MjmlPHP\Context\RenderContext;
-use MjmlPHP\Helper\TemplateSyntax;
 use MjmlPHP\MjmlOptions;
 use MjmlPHP\MjmlResult;
 use MjmlPHP\Parser\MjmlParser;
 use MjmlPHP\Parser\Node;
-use MjmlPHP\Renderer\HtmlSpacingNormalizer;
-use MjmlPHP\Renderer\PostProcessor\CssInliner;
-use MjmlPHP\Renderer\PostProcessor\HtmlAttributeApplier;
-use MjmlPHP\Renderer\PostProcessor\OutlookConditionalMerger;
+use MjmlPHP\Validation\ValidationError;
 use MjmlPHP\Validation\ValidationException;
 use MjmlPHP\Validation\ValidationLevel;
 use MjmlPHP\Validation\Validator;
@@ -41,12 +37,50 @@ final class RenderingPipeline
      */
     public function execute(string $mjml): MjmlResult
     {
-        // 0. Before-parse hooks
         foreach ($this->hooks as $hook) {
             $mjml = $hook->beforeParse($mjml);
         }
 
-        // 1. Parse MJML string to Node tree (with optional caching)
+        $root = $this->parse($mjml);
+        foreach ($this->hooks as $hook) {
+            $root = $hook->afterParse($root);
+        }
+
+        $validationErrors = $this->validate($root);
+        $globalContext = $this->createGlobalContext($root);
+        $headNode = $root->findFirstByTag('mj-head');
+        $bodyNode = $root->findFirstByTag('mj-body');
+
+        if ($headNode !== null) {
+            $this->processHead($headNode, $globalContext);
+        }
+        foreach ($this->hooks as $hook) {
+            $hook->afterHeadProcessed($globalContext);
+        }
+
+        $bodyContent = $this->renderBodyContent($root, $bodyNode, $globalContext);
+        $postProcessor = new HtmlPostProcessor($this->options);
+        $bodyContent = $postProcessor->prepareBody($bodyContent, $globalContext);
+
+        $skeleton = $this->options->skeleton;
+        $html = $skeleton !== null
+            ? $skeleton($bodyContent, $globalContext, $this->options)
+            : (new Skeleton())->build($bodyContent, $globalContext, $this->options);
+
+        foreach ($this->hooks as $hook) {
+            $html = $hook->afterBodyRendered($html);
+        }
+
+        $html = $postProcessor->finalize($html, $globalContext);
+        foreach ($this->hooks as $hook) {
+            $html = $hook->afterPostProcess($html);
+        }
+
+        return new MjmlResult(html: $html, ast: $root, errors: $validationErrors);
+    }
+
+    private function parse(string $mjml): Node
+    {
         $cache = $this->cache;
         $cacheKey = $cache !== null ? $this->buildCacheKey($mjml) : '';
         $root = null;
@@ -68,23 +102,26 @@ final class RenderingPipeline
             }
         }
 
-        // After-parse hooks
-        foreach ($this->hooks as $hook) {
-            $root = $hook->afterParse($root);
+        return $root;
+    }
+
+    /** @return list<ValidationError> */
+    private function validate(Node $root): array
+    {
+        if ($this->options->validationLevel === ValidationLevel::Skip) {
+            return [];
         }
 
-        // 2. Validate (if not Skip)
-        $validationErrors = [];
-        if ($this->options->validationLevel !== ValidationLevel::Skip) {
-            $validator = new Validator($this->registry);
-            $validationErrors = $validator->validate($root);
-
-            if ($validationErrors !== [] && $this->options->validationLevel === ValidationLevel::Strict) {
-                throw new ValidationException($validationErrors);
-            }
+        $validationErrors = (new Validator($this->registry))->validate($root);
+        if ($validationErrors !== [] && $this->options->validationLevel === ValidationLevel::Strict) {
+            throw new ValidationException($validationErrors);
         }
 
-        // 3. Initialize global context
+        return $validationErrors;
+    }
+
+    private function createGlobalContext(Node $root): GlobalContext
+    {
         $globalContext = new GlobalContext();
 
         // Root <mjml> attributes take precedence over options/defaults.
@@ -96,21 +133,11 @@ final class RenderingPipeline
         $globalContext->setForceOWADesktop(($root->attributes['owa'] ?? '') === 'desktop');
         $globalContext->setFonts($this->options->fonts);
 
-        // 4. Find mj-head and mj-body nodes
-        $headNode = $root->findFirstByTag('mj-head');
-        $bodyNode = $root->findFirstByTag('mj-body');
+        return $globalContext;
+    }
 
-        // 5. Process mj-head (populates globalContext)
-        if ($headNode !== null) {
-            $this->processHead($headNode, $globalContext);
-        }
-
-        // After-head-processed hooks
-        foreach ($this->hooks as $hook) {
-            $hook->afterHeadProcessed($globalContext);
-        }
-
-        // 6. Render mj-body
+    private function renderBodyContent(Node $root, ?Node $bodyNode, GlobalContext $globalContext): string
+    {
         $bodyContent = '';
         $rawBeforeDoctype = '';
 
@@ -133,83 +160,7 @@ final class RenderingPipeline
 
         $globalContext->setBeforeDoctype($rawBeforeDoctype);
 
-        // 7. Resolve user-content markers and prepare body whitespace for minification
-        $minifyOptions = $this->options->minifyOptions ?? [];
-        $insertSpaces = $this->options->minify && HtmlMinifier::isWhitespaceCollapseEnabled($minifyOptions);
-        $bodyContent = HtmlSpacingNormalizer::prepare($bodyContent, $insertSpaces);
-        $bodyContent = OutlookConditionalMerger::minifyConditionalContent($bodyContent);
-
-        // 8. Apply HTML attributes via post-processing
-        $htmlAttributes = $globalContext->getHtmlAttributes();
-        if ($htmlAttributes !== []) {
-            $bodyContent = HtmlAttributeApplier::apply($bodyContent, $htmlAttributes);
-        }
-
-        // 9. Wrap in HTML skeleton
-        $skeleton = $this->options->skeleton;
-        $html = $skeleton !== null
-            ? $skeleton($bodyContent, $globalContext, $this->options)
-            : (new Skeleton())->build($bodyContent, $globalContext, $this->options);
-
-        // After-body-rendered hooks
-        foreach ($this->hooks as $hook) {
-            $html = $hook->afterBodyRendered($html);
-        }
-
-        // 10. Inline CSS only when mj-style inline blocks exist, matching MJML's juice invocation
-        $inlineStyles = $globalContext->getInlineStyles();
-        if ($inlineStyles !== []) {
-            $html = CssInliner::inline($html, $inlineStyles, $this->options->juiceOptions ?? []);
-        }
-
-        // 11. Merge Outlook conditionals (skip when the output contains none)
-        if (str_contains($html, '<!--[if')) {
-            $html = OutlookConditionalMerger::merge($html);
-        }
-
-        // 12. Clean up extra whitespace in output
-        $html = $this->cleanOutput($html);
-
-        $syntaxes = TemplateSyntax::resolve($this->options->templateSyntax);
-
-        $shouldValidateStyles = false;
-        $sanitizeContext = '';
-        if ($this->options->sanitizeStyles) {
-            if ($this->options->minify) {
-                $shouldValidateStyles = HtmlMinifier::isCssMinifyEnabled($this->options->minifyOptions ?? []);
-                $sanitizeContext = 'CSS minification';
-            } elseif ($this->options->beautify) {
-                $shouldValidateStyles = true;
-                $sanitizeContext = 'beautification';
-            }
-        }
-
-        if ($shouldValidateStyles) {
-            TemplateSyntax::validateCssInHtml(
-                $html,
-                $syntaxes,
-                $this->options->allowMixedSyntax,
-                $sanitizeContext,
-            );
-        }
-
-        if ($this->options->minify) {
-            $html = HtmlMinifier::minify(
-                $html,
-                $this->options->keepComments,
-                $this->options->minifyOptions ?? [],
-                $syntaxes,
-            );
-        } elseif ($this->options->beautify) {
-            $html = HtmlFormatter::beautify($html);
-        }
-
-        // After-post-process hooks
-        foreach ($this->hooks as $hook) {
-            $html = $hook->afterPostProcess($html);
-        }
-
-        return new MjmlResult(html: $html, ast: $root, errors: $validationErrors);
+        return $bodyContent;
     }
 
     /**
@@ -293,43 +244,5 @@ final class RenderingPipeline
         );
 
         return $component->render();
-    }
-
-    private function cleanOutput(string $html): string
-    {
-        // Remove empty lines that accumulate from template concatenation, but
-        // protect content inside <style>, <pre>, <textarea>, and Outlook
-        // conditional comments from getting their intentional whitespace
-        // collapsed.
-        return self::transformOutsideProtectedRegions(
-            $html,
-            static fn(string $chunk): string => preg_replace('/^\s*\n/m', '', $chunk) ?? $chunk,
-        );
-    }
-
-    /**
-     * Apply $transform to regions of $html that are not inside <style>, <pre>,
-     * <textarea>, or Outlook conditional comments. Protected regions are
-     * passed through unchanged.
-     *
-     * @param callable(string): string $transform
-     */
-    private static function transformOutsideProtectedRegions(string $html, callable $transform): string
-    {
-        $pattern = '/(<style\b[^>]*>[\s\S]*?<\/style\s*>|<pre\b[^>]*>[\s\S]*?<\/pre\s*>|<textarea\b[^>]*>[\s\S]*?<\/textarea\s*>|<!--\[if\s[^\]]*\]>(?!<!-->)[\s\S]*?<!\[endif\]-->)/i';
-
-        $parts = preg_split($pattern, $html, -1, \PREG_SPLIT_DELIM_CAPTURE);
-        if ($parts === false) {
-            return $transform($html);
-        }
-
-        $out = '';
-        foreach ($parts as $index => $segment) {
-            // Even indices are outside protected regions; odd indices are the
-            // protected regions themselves and must be preserved verbatim.
-            $out .= $index % 2 === 0 ? $transform($segment) : $segment;
-        }
-
-        return $out;
     }
 }

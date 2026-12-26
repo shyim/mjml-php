@@ -4,18 +4,90 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Attribute;
 
-/**
- * Merges explicit, default, global, and mj-class attribute values in priority order.
- *
- * The merge order (lowest to highest priority):
- *   1. Component defaults        (defaultAttributes)
- *   2. Global defaults for all   (mj-attributes → mj-all)
- *   3. Component-specific defaults (mj-attributes → mj-text, etc.)
- *   4. mj-class attributes       (classes → classesDefault)
- *   5. Explicit node attributes  (from markup)
- */
+use MjmlPHP\Context\GlobalContext;
+use MjmlPHP\Context\RenderContext;
+use MjmlPHP\Parser\Node;
+
 final class AttributeMerger
 {
+    /**
+     * @param array<string, string|null> $componentDefaults
+     * @param array<string, string> $allowedAttributes
+     * @return array<string, string|null>
+     */
+    public static function resolve(
+        Node $node,
+        GlobalContext $globalContext,
+        RenderContext $renderContext,
+        string $componentName,
+        array $componentDefaults,
+        array $allowedAttributes,
+    ): array {
+        $attrs = $componentDefaults;
+
+        // Apply global defaults from mj-attributes (for mj-all)
+        $defaultAttributes = $globalContext->getDefaultAttributes();
+        if (isset($defaultAttributes['mj-all'])) {
+            $attrs = array_merge($attrs, $defaultAttributes['mj-all']);
+        }
+
+        // Apply component-specific defaults from mj-attributes
+        if (isset($defaultAttributes[$componentName])) {
+            $attrs = array_merge($attrs, $defaultAttributes[$componentName]);
+        }
+
+        // Apply mj-class attributes declared on this node
+        $mjClass = $node->attributes['mj-class'] ?? null;
+        if ($mjClass !== null) {
+            $classes = $globalContext->getClasses();
+
+            foreach (explode(' ', $mjClass) as $className) {
+                $className = trim($className);
+                if ($className === '' || !isset($classes[$className])) {
+                    continue;
+                }
+
+                $classValues = $classes[$className];
+
+                // Merge css-class values instead of overwriting
+                if (isset($attrs['css-class'], $classValues['css-class'])) {
+                    $classValues['css-class'] = $attrs['css-class'] . ' ' . $classValues['css-class'];
+                }
+
+                $attrs = array_merge($attrs, $classValues);
+            }
+        }
+
+        // Apply descendant defaults inherited from ancestor mj-class values
+        $parentMjClass = $renderContext->parentMjClass;
+        if (trim($parentMjClass) !== '') {
+            $classesDefault = $globalContext->getClassesDefault();
+
+            foreach (explode(' ', $parentMjClass) as $className) {
+                $className = trim($className);
+                if ($className === '' || !isset($classesDefault[$className])) {
+                    continue;
+                }
+
+                if (isset($classesDefault[$className]['mj-all'])) {
+                    $attrs = array_merge($attrs, $classesDefault[$className]['mj-all']);
+                }
+
+                if (isset($classesDefault[$className][$componentName])) {
+                    $attrs = array_merge($attrs, $classesDefault[$className][$componentName]);
+                }
+            }
+        }
+
+        // Apply explicit attributes (highest priority)
+        $explicit = $node->attributes;
+        unset($explicit['mj-class']); // Don't include mj-class as a regular attribute
+
+        $attrs = array_merge($attrs, $explicit);
+
+        return self::merge($attrs, $allowedAttributes);
+    }
+
     /**
      * Merge and format attributes against their type definitions.
      *
