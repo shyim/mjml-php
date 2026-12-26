@@ -6,7 +6,7 @@ namespace MjmlPHP\Component\Body;
 
 use MjmlPHP\Component\BodyComponent;
 use MjmlPHP\Context\RenderContext;
-use MjmlPHP\Helper\BackgroundParser;
+use MjmlPHP\Layout\SectionBackground;
 
 class MjSection extends BodyComponent
 {
@@ -141,17 +141,15 @@ class MjSection extends BodyComponent
 
     protected function getBackground(): string
     {
-        $parts = array_filter([
-            $this->getAttribute('background-color'),
-            ...($this->hasBackground() ? [
-                "url('" . $this->getAttribute('background-url') . "')",
-                $this->getBackgroundString(),
-                '/ ' . $this->getAttribute('background-size'),
-                $this->getAttribute('background-repeat'),
-            ] : []),
-        ], static fn($v) => $v !== null && $v !== '');
+        $color = $this->getAttribute('background-color');
+        $image = $this->hasBackground() ? [
+            'url' => $this->getAttribute('background-url'),
+            'position' => $this->getBackgroundString(),
+            'size' => $this->getAttribute('background-size'),
+            'repeat' => $this->getAttribute('background-repeat'),
+        ] : null;
 
-        return implode(' ', $parts);
+        return SectionBackground::getCss($color, $image);
     }
 
     protected function getBackgroundString(): string
@@ -166,14 +164,11 @@ class MjSection extends BodyComponent
      */
     protected function getBackgroundPosition(): array
     {
-        $parsed = BackgroundParser::parsePosition(
+        return SectionBackground::getPosition(
             $this->getAttribute('background-position') ?? 'top center',
+            $this->getAttribute('background-position-x'),
+            $this->getAttribute('background-position-y'),
         );
-
-        return [
-            'posX' => $this->getAttribute('background-position-x') ?? $parsed['x'],
-            'posY' => $this->getAttribute('background-position-y') ?? $parsed['y'],
-        ];
     }
 
     protected function hasBackground(): bool
@@ -276,52 +271,6 @@ class MjSection extends BodyComponent
         $fullWidth = $this->isFullWidth();
         $containerWidth = $this->renderContext->containerWidth;
 
-        $bgPos = $this->getBackgroundPosition();
-        $bgPosX = BackgroundParser::positionToPercentage($bgPos['posX'], true);
-        $bgPosY = BackgroundParser::positionToPercentage($bgPos['posY'], false);
-
-        $bgRepeat = $this->getAttribute('background-repeat') === 'repeat';
-
-        $vml = BackgroundParser::calculateVmlPositions($bgPosX, $bgPosY, $bgRepeat);
-        $vOriginX = $vml['originX'];
-        $vPosX = $vml['posX'];
-        $vOriginY = $vml['originY'];
-        $vPosY = $vml['posY'];
-
-        // Determine VML size attributes
-        $vSizeAttributes = [];
-        $backgroundSize = $this->getAttribute('background-size') ?? 'auto';
-
-        if ($backgroundSize === 'cover' || $backgroundSize === 'contain') {
-            $vSizeAttributes = [
-                'size' => '1,1',
-                'aspect' => $backgroundSize === 'cover' ? 'atleast' : 'atmost',
-            ];
-        } elseif ($backgroundSize !== 'auto') {
-            $bgSplit = preg_split('/\s+/', $backgroundSize);
-            if ($bgSplit !== false && \count($bgSplit) === 1) {
-                $vSizeAttributes = [
-                    'size' => $backgroundSize,
-                    'aspect' => 'atmost',
-                ];
-            } elseif ($bgSplit !== false) {
-                $vSizeAttributes = [
-                    'size' => implode(',', $bgSplit),
-                ];
-            }
-        }
-
-        // Determine VML type
-        $vmlType = ($this->getAttribute('background-repeat') === 'no-repeat') ? 'frame' : 'tile';
-
-        if ($backgroundSize === 'auto') {
-            $vmlType = 'tile';
-            $vOriginX = '0.5';
-            $vPosX = '0.5';
-            $vOriginY = '0';
-            $vPosY = '0';
-        }
-
         $vRectStyle = $fullWidth
             ? ['mso-width-percent' => '1000']
             : ['width' => $containerWidth];
@@ -333,13 +282,13 @@ class MjSection extends BodyComponent
             'stroke' => 'false',
         ];
 
-        $vFillAttrs = array_merge([
-            'origin' => "{$vOriginX}, {$vOriginY}",
-            'position' => "{$vPosX}, {$vPosY}",
-            'src' => $this->getAttribute('background-url'),
-            'color' => $this->getAttribute('background-color'),
-            'type' => $vmlType,
-        ], $vSizeAttributes);
+        $vFillAttrs = SectionBackground::getFillAttributes(
+            $this->getBackgroundPosition(),
+            $this->getAttribute('background-size'),
+            $this->getAttribute('background-repeat'),
+            $this->getAttribute('background-url'),
+            $this->getAttribute('background-color'),
+        );
 
         return '<!--[if mso | IE]>'
             . '<v:rect' . $this->htmlAttributes($vRectAttrs) . '>'
