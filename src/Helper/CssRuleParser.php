@@ -55,42 +55,46 @@ final class CssRuleParser
      */
     public static function parseDeclarations(string $style): array
     {
-        $declarations = [];
-        $length = strlen($style);
-        $start = 0;
-        $quote = null;
-        $paren = 0;
-        $brace = 0;
+        if (strpbrk($style, "\"'(){}") === false) {
+            $declarations = explode(';', $style);
+        } else {
+            $declarations = [];
+            $length = strlen($style);
+            $start = 0;
+            $quote = null;
+            $paren = 0;
+            $brace = 0;
 
-        for ($i = 0; $i < $length; $i++) {
-            $char = $style[$i];
+            for ($i = 0; $i < $length; $i++) {
+                $char = $style[$i];
 
-            if ($quote !== null) {
-                if ($char === '\\') {
-                    $i++;
-                } elseif ($char === $quote) {
-                    $quote = null;
+                if ($quote !== null) {
+                    if ($char === '\\') {
+                        $i++;
+                    } elseif ($char === $quote) {
+                        $quote = null;
+                    }
+                    continue;
                 }
-                continue;
+
+                if ($char === '"' || $char === "'") {
+                    $quote = $char;
+                } elseif ($char === '(') {
+                    $paren++;
+                } elseif ($char === ')') {
+                    $paren = max(0, $paren - 1);
+                } elseif ($char === '{') {
+                    $brace++;
+                } elseif ($char === '}') {
+                    $brace = max(0, $brace - 1);
+                } elseif ($char === ';' && $paren === 0 && $brace === 0) {
+                    $declarations[] = substr($style, $start, $i - $start);
+                    $start = $i + 1;
+                }
             }
 
-            if ($char === '"' || $char === "'") {
-                $quote = $char;
-            } elseif ($char === '(') {
-                $paren++;
-            } elseif ($char === ')') {
-                $paren = max(0, $paren - 1);
-            } elseif ($char === '{') {
-                $brace++;
-            } elseif ($char === '}') {
-                $brace = max(0, $brace - 1);
-            } elseif ($char === ';' && $paren === 0 && $brace === 0) {
-                $declarations[] = substr($style, $start, $i - $start);
-                $start = $i + 1;
-            }
+            $declarations[] = substr($style, $start);
         }
-
-        $declarations[] = substr($style, $start);
 
         $result = [];
         foreach ($declarations as $declaration) {

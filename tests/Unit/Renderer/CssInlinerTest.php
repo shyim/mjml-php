@@ -198,6 +198,23 @@ final class CssInlinerTest extends TestCase
         self::assertMatchesRegularExpression('/<table[^>]*width="300"/', $result);
     }
 
+    public function testRepeatedInlineStylesRemainIndependentAcrossOptions(): void
+    {
+        $html = '<html><head></head><body><table class="x" style="width:100px;"><tr><td class="x" style="width:100px;">A</td>'
+            . '<td class="x" style="width:100px;">B</td></tr></table></body></html>';
+        $css = ['.x { color:red !important; }'];
+        $normal = CssInliner::inline($html, $css);
+        $preserved = CssInliner::inline($html, $css, ['preserveImportant' => true]);
+        $disabled = CssInliner::inline($html, $css, ['applyWidthAttributes' => false]);
+
+        self::assertSame(3, substr_count($normal, 'width="100"'));
+        self::assertSame(3, substr_count($normal, 'style="width: 100px; color: red;"'));
+        self::assertStringNotContainsString('!important', $normal);
+        self::assertSame(3, substr_count($preserved, 'color: red !important;'));
+        self::assertStringNotContainsString('width="100"', $disabled);
+        self::assertSame($normal, CssInliner::inline($html, $css));
+    }
+
     public function testStylePropertyOrderMatchesJuiceSpecificitySort(): void
     {
         $html = '<html><head></head><body><td class="x" style="font-size:0px;padding:1px;">x</td></body></html>';

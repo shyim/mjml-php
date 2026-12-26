@@ -48,6 +48,10 @@ final class CssMinifier
 
     private static function stripComments(string $css): string
     {
+        if (!str_contains($css, '/*')) {
+            return $css;
+        }
+
         $out = '';
         $length = \strlen($css);
         $i = 0;
@@ -338,6 +342,10 @@ final class CssMinifier
 
     private static function normalizeValue(string $value): string
     {
+        if (strpbrk($value, " \t\n\r\f\v\"'(),/!") === false) {
+            return $value;
+        }
+
         // PostCSS splits !important from the declaration value and serializes
         // it without preceding whitespace and in lowercase.
         $important = '';
@@ -400,6 +408,10 @@ final class CssMinifier
      */
     private static function normalizeValueSlashes(string $value, array $tokenTypes): string
     {
+        if (!str_contains($value, '/')) {
+            return $value;
+        }
+
         $length = \strlen($value);
         $out = '';
         $stack = [];
