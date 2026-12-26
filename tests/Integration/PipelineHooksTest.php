@@ -108,6 +108,52 @@ final class PipelineHooksTest extends TestCase
         self::assertSame(1, $cache->getHits());
     }
 
+    public function testHooksObserveSkeletonBeforeInliningAndFinalHtmlAfterMinification(): void
+    {
+        $hook = new class implements PipelineHooks {
+            public string $bodyHtml = '';
+            public string $finalHtml = '';
+
+            public function beforeParse(string $mjml): string
+            {
+                return $mjml;
+            }
+
+            public function afterParse(Node $root): Node
+            {
+                return $root;
+            }
+
+            public function afterHeadProcessed(GlobalContext $globalContext): void {}
+
+            public function afterBodyRendered(string $html): string
+            {
+                $this->bodyHtml = $html;
+
+                return str_replace('</body>', '<div class="hook-target">from hook</div><!-- removed --></body>', $html);
+            }
+
+            public function afterPostProcess(string $html): string
+            {
+                $this->finalHtml = $html;
+
+                return $html . '<!-- appended after minify -->';
+            }
+        };
+        $mjml = str_replace('<mjml>', '<mjml><mj-head><mj-style inline="inline">.hook-target { color: red; }</mj-style></mj-head>', self::MJML);
+        $result = (new Mjml(new MjmlOptions(
+            minify: true,
+            minifyOptions: ['removeComments' => 'all'],
+            skeleton: static fn(string $body, GlobalContext $context, MjmlOptions $options): string => '<html><head></head><body>' . $body . '</body></html>',
+        )))->addHook($hook)->toHtml($mjml);
+
+        self::assertStringStartsWith('<html><head></head><body>', $hook->bodyHtml);
+        self::assertStringNotContainsString('from hook', $hook->bodyHtml);
+        self::assertStringContainsString('<div class="hook-target" style="color:red">from hook</div>', $hook->finalHtml);
+        self::assertStringNotContainsString('<!-- removed -->', $hook->finalHtml);
+        self::assertSame($hook->finalHtml . '<!-- appended after minify -->', $result->html);
+    }
+
     public function testCacheKeySeparatesParsingOptions(): void
     {
         $cache = new ArrayCache();

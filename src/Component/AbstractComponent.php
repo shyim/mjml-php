@@ -21,7 +21,14 @@ abstract class AbstractComponent implements ComponentInterface
         protected readonly RenderContext $renderContext,
         protected readonly ComponentRegistry $registry,
     ) {
-        $this->attributes = $this->buildAttributes();
+        $this->attributes = AttributeMerger::resolve(
+            $this->node,
+            $this->globalContext,
+            $this->renderContext,
+            static::getComponentName(),
+            static::defaultAttributes(),
+            static::allowedAttributes(),
+        );
     }
 
     public static function isEndingTag(): bool
@@ -99,80 +106,5 @@ abstract class AbstractComponent implements ComponentInterface
     protected function getNextParentMjClass(): string
     {
         return $this->node->attributes['mj-class'] ?? $this->renderContext->parentMjClass;
-    }
-
-    /**
-     * Build the final attributes by merging defaults, global defaults, class defaults, and explicit values.
-     *
-     * @return array<string, string|null>
-     */
-    private function buildAttributes(): array
-    {
-        $componentName = static::getComponentName();
-
-        // Start with component defaults
-        $attrs = static::defaultAttributes();
-
-        // Apply global defaults from mj-attributes (for mj-all)
-        $defaultAttributes = $this->globalContext->getDefaultAttributes();
-        if (isset($defaultAttributes['mj-all'])) {
-            $attrs = array_merge($attrs, $defaultAttributes['mj-all']);
-        }
-
-        // Apply component-specific defaults from mj-attributes
-        if (isset($defaultAttributes[$componentName])) {
-            $attrs = array_merge($attrs, $defaultAttributes[$componentName]);
-        }
-
-        // Apply mj-class attributes declared on this node
-        $mjClass = $this->node->attributes['mj-class'] ?? null;
-        if ($mjClass !== null) {
-            $classes = $this->globalContext->getClasses();
-
-            foreach (explode(' ', $mjClass) as $className) {
-                $className = trim($className);
-                if ($className === '' || !isset($classes[$className])) {
-                    continue;
-                }
-
-                $classValues = $classes[$className];
-
-                // Merge css-class values instead of overwriting
-                if (isset($attrs['css-class'], $classValues['css-class'])) {
-                    $classValues['css-class'] = $attrs['css-class'] . ' ' . $classValues['css-class'];
-                }
-
-                $attrs = array_merge($attrs, $classValues);
-            }
-        }
-
-        // Apply descendant defaults inherited from ancestor mj-class values
-        $parentMjClass = $this->renderContext->parentMjClass;
-        if (trim($parentMjClass) !== '') {
-            $classesDefault = $this->globalContext->getClassesDefault();
-
-            foreach (explode(' ', $parentMjClass) as $className) {
-                $className = trim($className);
-                if ($className === '' || !isset($classesDefault[$className])) {
-                    continue;
-                }
-
-                if (isset($classesDefault[$className]['mj-all'])) {
-                    $attrs = array_merge($attrs, $classesDefault[$className]['mj-all']);
-                }
-
-                if (isset($classesDefault[$className][$componentName])) {
-                    $attrs = array_merge($attrs, $classesDefault[$className][$componentName]);
-                }
-            }
-        }
-
-        // Apply explicit attributes (highest priority)
-        $explicit = $this->node->attributes;
-        unset($explicit['mj-class']); // Don't include mj-class as a regular attribute
-
-        $attrs = array_merge($attrs, $explicit);
-
-        return AttributeMerger::merge($attrs, static::allowedAttributes());
     }
 }

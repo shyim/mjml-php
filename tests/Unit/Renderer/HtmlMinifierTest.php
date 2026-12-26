@@ -6,6 +6,10 @@ namespace MjmlPHP\Tests\Unit\Renderer;
 
 use MjmlPHP\Helper\TemplateSyntax;
 use MjmlPHP\Renderer\HtmlMinifier;
+use MjmlPHP\Renderer\Minify\AttributeProcessor;
+use MjmlPHP\Renderer\Minify\HtmlSerializer;
+use MjmlPHP\Renderer\Minify\HtmlTreeParser;
+use MjmlPHP\Renderer\Minify\WhitespaceCollapser;
 use PHPUnit\Framework\TestCase;
 
 final class HtmlMinifierTest extends TestCase
@@ -142,6 +146,36 @@ final class HtmlMinifierTest extends TestCase
             '<div class="a z" rel="a b" style="margin:0px 10px!important">x</div>',
             HtmlMinifier::minify($html, false, [], TemplateSyntax::defaultSyntaxes()),
         );
+    }
+
+    public function testExtractedStagesPreserveTreeMutationsAndSerialization(): void
+    {
+        $nodes = HtmlTreeParser::parse('<basefont><br><div CLASS="z a a" data-caption="a &quot;b&quot;" hidden="hidden">  hello   world  </div>');
+        WhitespaceCollapser::collapse($nodes, 'conservative');
+        AttributeProcessor::sortLists($nodes, 'alphabetical');
+        AttributeProcessor::process($nodes, [], false);
+
+        self::assertSame(
+            '<basefont></basefont><br><div class="a z" data-caption="a &quot;b&quot;" hidden> hello world </div>',
+            HtmlSerializer::serialize($nodes),
+        );
+    }
+
+    public function testJsonAndMetaRefreshMinificationFollowAttributeNormalization(): void
+    {
+        $html = '<meta HTTP-EQUIV="REFRESH" content=" 10.5 ; URL = \'/next\'">'
+            . '<script TYPE="APPLICATION/LD+JSON">{ "message": "a / b", "count": 1 }</script>';
+
+        self::assertSame(
+            '<meta http-equiv="REFRESH" content="10; URL=\'/next\'">'
+            . '<script type="application/ld+json">{"message":"a / b","count":1}</script>',
+            HtmlMinifier::minify($html, true, [], TemplateSyntax::defaultSyntaxes()),
+        );
+    }
+
+    public function testWhitespaceTrimmingUsesJavaScriptSemantics(): void
+    {
+        self::assertSame('text', WhitespaceCollapser::trim("\u{FEFF}\u{00A0} text \u{00A0}\u{FEFF}"));
     }
 
     public function testConditionalCommentWhitespaceIsPreserved(): void

@@ -6,6 +6,8 @@ namespace MjmlPHP\Tests\Unit\Parser;
 
 use PHPUnit\Framework\TestCase;
 use MjmlPHP\Component\ComponentRegistry;
+use MjmlPHP\Component\BodyComponent;
+use MjmlPHP\Parser\IncludeResolver;
 use MjmlPHP\Mjml;
 use MjmlPHP\MjmlOptions;
 use MjmlPHP\Parser\MjmlParser;
@@ -879,6 +881,50 @@ final class MjmlParserTest extends TestCase
         self::assertSame($longValue, $text->attributes['data-x']);
     }
 
+    public function testParserUsesEndingTagsRegisteredAfterConstruction(): void
+    {
+        $registry = ComponentRegistry::withDefaults();
+        $parser = new MjmlParser($registry);
+        $first = $parser->parse('<mjml><mj-body><mj-parser-ending><span>before</span></mj-parser-ending></mj-body></mjml>');
+        self::assertSame('span', $first->children[0]->children[0]->children[0]->tagName);
+
+        $registry->register(ParserEndingComponent::class);
+        $content = '<span title="x > y">after & untouched</span>';
+        $second = $parser->parse('<mjml><mj-body><mj-parser-ending>' . $content . '</mj-parser-ending></mj-body></mjml>');
+        self::assertSame($content, $second->children[0]->children[0]->content);
+        self::assertSame([], $second->children[0]->children[0]->children);
+
+        $third = $parser->parse('<mjml><mj-body><mj-parser-ending /></mj-body></mjml>');
+        self::assertSame('', $third->children[0]->children[0]->content);
+    }
+
+    public function testParserReuseDoesNotLeakIncludedHeadNodes(): void
+    {
+        $parser = new MjmlParser(ComponentRegistry::withDefaults(), new MjmlOptions(
+            filePath: __DIR__ . '/../../Fixtures/render',
+            ignoreIncludes: false,
+        ));
+        $first = $parser->parse('<mjml><mj-head><mj-include path="partials/styles.css" type="css" /></mj-head><mj-body /></mjml>');
+        self::assertNotNull($first->findFirstByTag('mj-head')?->findFirstByTag('mj-style'));
+
+        $second = $parser->parse('<mjml><mj-head /><mj-body /></mjml>');
+        self::assertSame([], $second->findFirstByTag('mj-head')?->children);
+    }
+
+    public function testIncludeResolverDistinguishesDeniedAndMissingFiles(): void
+    {
+        $directory = realpath(__DIR__ . '/../../Fixtures/render');
+        self::assertNotFalse($directory);
+        $resolver = new IncludeResolver(new MjmlOptions(filePath: $directory));
+
+        self::assertNull($resolver->resolve('../outside.mjml', null));
+        self::assertNull($resolver->resolve('/absolute.mjml', null));
+        self::assertSame($directory . '/partials/snippet.html', $resolver->resolve('partials%252Fsnippet.html', null));
+        self::assertSame(file_get_contents($directory . '/partials/snippet.html'), $resolver->read($directory . '/partials/snippet.html'));
+        self::assertSame($directory . '/partials/missing.html', $resolver->resolve('partials/missing.html', null));
+        self::assertNull($resolver->read($directory . '/partials/missing.html'));
+    }
+
     public function testEmptyTagIsParsedCorrectly(): void
     {
         $mjml = <<<'MJML'
@@ -898,5 +944,33 @@ final class MjmlParserTest extends TestCase
         $title = $head->children[0];
         self::assertSame('mj-title', $title->tagName);
         self::assertSame('', $title->content);
+    }
+}
+
+final class ParserEndingComponent extends BodyComponent
+{
+    public static function getComponentName(): string
+    {
+        return 'mj-parser-ending';
+    }
+
+    public static function allowedAttributes(): array
+    {
+        return [];
+    }
+
+    public static function defaultAttributes(): array
+    {
+        return [];
+    }
+
+    public static function isEndingTag(): bool
+    {
+        return true;
+    }
+
+    public function render(): string
+    {
+        return $this->getContent();
     }
 }
