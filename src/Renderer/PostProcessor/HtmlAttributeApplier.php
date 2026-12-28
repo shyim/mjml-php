@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Renderer\PostProcessor;
 
+use MjmlPHP\Helper\TemplateSyntax;
+
 /**
  * @internal
  */
@@ -13,14 +15,17 @@ final class HtmlAttributeApplier
      * Apply HTML attributes to elements matching CSS selectors.
      *
      * @param array<string, array<string, string>> $htmlAttributes Selector => [attr => value]
+     * @param list<array{prefix: string, suffix: string}> $syntaxes Template delimiters protected in text
      */
-    public static function apply(string $html, array $htmlAttributes): string
+    public static function apply(string $html, array $htmlAttributes, array $syntaxes = []): string
     {
         if ($htmlAttributes === []) {
             return $html;
         }
 
-        // Protect template syntax and other non-HTML content that contains < or >
+        ['content' => $protected, 'tokens' => $expressions] = TemplateSyntax::protectText($html, $syntaxes);
+
+        // Protect remaining template syntax and other non-HTML content that contains < or >
         // from being mangled by DOMDocument (e.g. "{ if item < 5 }")
         $placeholders = [];
         $counter = 0;
@@ -32,8 +37,8 @@ final class HtmlAttributeApplier
                 $counter++;
                 return $key;
             },
-            $html,
-        ) ?? $html;
+            $protected,
+        ) ?? $protected;
 
         $doc = new \DOMDocument();
 
@@ -109,7 +114,7 @@ final class HtmlAttributeApplier
             $result = str_replace(array_keys($placeholders), array_values($placeholders), $result);
         }
 
-        return $result;
+        return TemplateSyntax::restore($result, $expressions);
     }
 
     /**

@@ -33,6 +33,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - Template variables and non-ASCII characters in `href`, `src`, and `action` are no longer percent-encoded when inline styles or `mj-html-attributes` are used (`{{ url }}` became `%7B%7B%20url%20%7D%7D`)
+- `<`, `>`, and `&` inside template expressions in text are no longer escaped when inline styles or `mj-html-attributes` are used (`{{ $user->name }}` became `{{ $user-&gt;name }}`)
 - `ext-mbstring` and `ext-ctype` are now declared in `composer.json`; both were already required at runtime
 - Rendering time with inline styles no longer grows quadratically with email size
 - libxml errors are now properly inspected and logged

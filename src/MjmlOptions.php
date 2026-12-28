@@ -19,7 +19,7 @@ final readonly class MjmlOptions
      * @param array<string, mixed>|null $minifyOptions htmlnano-compatible options (collapseWhitespace, minifyCss/minifyCSS, removeEmptyAttributes, removeComments)
      * @param array<string, mixed>|null $juiceOptions CSS inliner options (applyStyleTags, removeStyleTags)
      * @param (callable(string, \MjmlPHP\Context\GlobalContext, MjmlOptions): string)|null $skeleton Custom HTML skeleton builder
-     * @param array<mixed>|null $templateSyntax Template delimiters protected inside CSS
+     * @param array<mixed>|null $templateSyntax Template delimiters protected inside CSS, and in text when styles are inlined or HTML attributes applied
      */
     public function __construct(
         public ValidationLevel $validationLevel = ValidationLevel::Strict,
