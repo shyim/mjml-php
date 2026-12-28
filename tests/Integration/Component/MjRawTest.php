@@ -32,10 +32,11 @@ final class MjRawTest extends AbstractIntegrationTest
     {
         $mjml = '
         <mjml>
+          <mj-raw position="file-start">
+            <!-- file-start content -->
+          </mj-raw>
+          <mj-raw position="file-start"><!-- second --></mj-raw>
           <mj-body>
-            <mj-raw position="file-start">
-              <!-- file-start content -->
-            </mj-raw>
             <mj-section>
               <mj-column>
                 <mj-text>Body content</mj-text>
@@ -53,5 +54,16 @@ final class MjRawTest extends AbstractIntegrationTest
         self::assertNotFalse($fileStartPos, 'file-start content should be present');
         self::assertNotFalse($doctypePos, 'doctype should be present');
         self::assertLessThan($doctypePos, $fileStartPos, 'file-start content should appear before doctype');
+        self::assertStringStartsWith("<!-- file-start content -->\n<!-- second -->\n", $html);
+    }
+
+    public function testPositionFileStartIsIgnoredInsideTheBody(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-body><mj-section><mj-column>'
+            . '<mj-raw position="file-start"><i>raw</i></mj-raw>'
+            . '</mj-column></mj-section></mj-body></mjml>');
+
+        self::assertStringStartsWith('<!doctype', $html);
+        self::assertStringContainsString('<i>raw</i>', $html);
     }
 }

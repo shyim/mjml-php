@@ -8,10 +8,20 @@ use MjmlPHP\Helper\CssRuleParser;
 use Symfony\Component\CssSelector\CssSelectorConverter;
 
 /**
+ * Finds the elements a CSS selector matches.
+ *
+ * Besides CSS, it knows the selectors that MJML supports through cheerio:
+ * `:has()`, `:contains()`, and the position filters such as `:first` and `:eq()`.
+ *
  * @internal
  */
 final class CssRuleMatcher
 {
+    private const POSITION_FILTERS = ['first', 'last', 'eq', 'nth', 'gt', 'lt', 'even', 'odd'];
+
+    /** Marks the elements that the rest of a selector starts from. */
+    private const CONTEXT = 'data-mjmlphp-context';
+
     private readonly \DOMXPath $xpath;
     private readonly CssSelectorConverter $converter;
 
@@ -47,6 +57,25 @@ final class CssRuleMatcher
             return array_values($matched);
         }
 
+        if (preg_match('/:(?:has|contains|' . implode('|', self::POSITION_FILTERS) . ')(?![\w-])/i', $selector) !== 1) {
+            return $this->query($selector);
+        }
+
+        $matched = [];
+        foreach (CssRuleParser::splitSelectors($selector) as $part) {
+            foreach ($this->matchExtended(trim($part)) as $element) {
+                $matched[spl_object_id($element)] = $element;
+            }
+        }
+
+        return array_values($matched);
+    }
+
+    /**
+     * @return list<\DOMElement>
+     */
+    private function query(string $selector): array
+    {
         try {
             $expression = $this->converter->toXPath($selector);
         } catch (\Throwable) {
@@ -66,6 +95,133 @@ final class CssRuleMatcher
         }
 
         return $matched;
+    }
+
+    /**
+     * Match a single selector that contains filters CSS does not have: match
+     * up to the first filter, apply it, and match the rest from there.
+     *
+     * @return list<\DOMElement>
+     */
+    private function matchExtended(string $selector): array
+    {
+        $filter = self::findFilter($selector);
+        if ($filter === null) {
+            return $this->query($selector);
+        }
+
+        ['offset' => $offset, 'length' => $length, 'name' => $name, 'argument' => $argument] = $filter;
+        $before = substr($selector, 0, $offset);
+        if ($before === '' || preg_match('/[\s>+~]$/', $before) === 1) {
+            $before .= '*';
+        }
+
+        $elements = $this->query($before);
+        $elements = match ($name) {
+            'has' => array_filter($elements, fn(\DOMElement $element): bool => $this->has($element, (string) $argument)),
+            'contains' => array_filter($elements, static fn(\DOMElement $element): bool => str_contains($element->textContent, self::unquote((string) $argument))),
+            default => self::filterByPosition($elements, $name, (int) $argument),
+        };
+
+        $after = substr($selector, $offset + $length);
+        if ($after === '') {
+            return array_values($elements);
+        }
+
+        return $this->withContext($elements, fn(string $context): array => $this->matchExtended($context . $after));
+    }
+
+    private function has(\DOMElement $element, string $argument): bool
+    {
+        foreach (CssRuleParser::splitSelectors($argument) as $selector) {
+            $matched = $this->withContext([$element], fn(string $context): array => $this->matchExtended($context . ' ' . trim($selector)));
+            if ($matched !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<\DOMElement> $elements
+     * @param callable(string): list<\DOMElement> $match Receives a selector for the given elements
+     * @return list<\DOMElement>
+     */
+    private function withContext(array $elements, callable $match): array
+    {
+        static $contexts = 0;
+        $name = self::CONTEXT . '-' . ++$contexts;
+
+        foreach ($elements as $element) {
+            $element->setAttribute($name, '');
+        }
+
+        try {
+            return $match("[{$name}]");
+        } finally {
+            foreach ($elements as $element) {
+                $element->removeAttribute($name);
+            }
+        }
+    }
+
+    /**
+     * @param list<\DOMElement> $elements
+     * @return list<\DOMElement>
+     */
+    private static function filterByPosition(array $elements, string $name, int $position): array
+    {
+        if ($position < 0) {
+            $position += \count($elements);
+        }
+
+        return array_values(array_filter($elements, static fn(int $index): bool => match ($name) {
+            'first' => $index === 0,
+            'last' => $index === \count($elements) - 1,
+            'eq', 'nth' => $index === $position,
+            'gt' => $index > $position,
+            'lt' => $index < $position,
+            'even' => $index % 2 === 0,
+            default => $index % 2 === 1,
+        }, \ARRAY_FILTER_USE_KEY));
+    }
+
+    /**
+     * Find the first filter that is not inside brackets, quotes, or another pseudo-class.
+     *
+     * @return array{offset: int, length: int, name: string, argument: string|null}|null
+     */
+    private static function findFilter(string $selector): ?array
+    {
+        $argument = '\((?<argument>(?:"[^"]*"|\'[^\']*\'|[^()"\']|(?<nested>\((?:[^()]|(?&nested))*\)))*)\)';
+        $pattern = '/(?:"[^"]*"|\'[^\']*\'|\[(?:"[^"]*"|\'[^\']*\'|[^\]"\'])*\]|\\\\.)(*SKIP)(*FAIL)'
+            . '|:(?<name>[a-z-]+)(?:' . $argument . ')?/i';
+
+        if (preg_match_all($pattern, $selector, $matches, \PREG_SET_ORDER | \PREG_OFFSET_CAPTURE | \PREG_UNMATCHED_AS_NULL) === false) {
+            return null;
+        }
+
+        foreach ($matches as $match) {
+            $name = strtolower((string) $match['name'][0]);
+            if ($name === 'has' || $name === 'contains' || \in_array($name, self::POSITION_FILTERS, true)) {
+                return [
+                    'offset' => $match[0][1],
+                    'length' => \strlen((string) $match[0][0]),
+                    'name' => $name,
+                    'argument' => $match['argument'][0] ?? null,
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    private static function unquote(string $value): string
+    {
+        $value = trim($value);
+
+        return preg_match('/^(["\'])(.*)\1$/s', $value, $match) === 1 ? $match[2] : $value;
     }
 
     /**
@@ -89,44 +245,5 @@ final class CssRuleMatcher
         }
 
         return $this->classes;
-    }
-
-    /**
-     * @return list<\DOMElement>
-     */
-    public static function find(\DOMDocument $document, string $css): array
-    {
-        $nonVisual = ['HEAD', 'TITLE', 'BASE', 'LINK', 'STYLE', 'META', 'SCRIPT', 'NOSCRIPT'];
-        $matcher = new self($document);
-        $matched = [];
-
-        foreach (CssRuleParser::parse($css) as $rule) {
-            $prelude = $rule['prelude'];
-            if ($prelude === '' || str_starts_with($prelude, '@')) {
-                continue;
-            }
-
-            foreach (CssRuleParser::splitSelectors($prelude) as $selector) {
-                $selector = trim($selector);
-                if ($selector === '') {
-                    continue;
-                }
-
-                // juice skips ignored pseudo selectors and pseudo-element rules.
-                if (preg_match('/:(?:hover|active|focus|visited|link|before|after|first-line|first-letter)\b|::/i', $selector) === 1) {
-                    continue;
-                }
-
-                foreach ($matcher->match($selector) as $node) {
-                    if (\in_array(strtoupper($node->tagName), $nonVisual, true)) {
-                        continue;
-                    }
-
-                    $matched[spl_object_id($node)] = $node;
-                }
-            }
-        }
-
-        return array_values($matched);
     }
 }

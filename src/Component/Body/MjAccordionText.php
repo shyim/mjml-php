@@ -83,12 +83,12 @@ final class MjAccordionText extends BodyComponent
         }
 
         $elementFontFamily = $this->getAttribute('element-font-family');
-        if ($elementFontFamily !== null) {
+        if ($elementFontFamily !== null && $elementFontFamily !== '') {
             return $elementFontFamily;
         }
 
         $accordionFontFamily = $this->getAttribute('accordion-font-family');
-        if ($accordionFontFamily !== null) {
+        if ($accordionFontFamily !== null && $accordionFontFamily !== '') {
             return $accordionFontFamily;
         }
 

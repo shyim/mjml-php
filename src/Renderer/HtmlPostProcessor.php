@@ -18,19 +18,18 @@ final class HtmlPostProcessor
 {
     public function __construct(private readonly MjmlOptions $options) {}
 
-    public function prepareBody(string $bodyContent, GlobalContext $globalContext): string
+    public function prepareBody(string $bodyContent): string
     {
         $minifyOptions = $this->options->minifyOptions ?? [];
         $insertSpaces = $this->options->minify && HtmlMinifier::isWhitespaceCollapseEnabled($minifyOptions);
         $bodyContent = HtmlSpacingNormalizer::prepare($bodyContent, $insertSpaces);
-        $bodyContent = OutlookConditionalMerger::minifyConditionalContent($bodyContent);
 
-        $htmlAttributes = $globalContext->getHtmlAttributes();
-        if ($htmlAttributes !== []) {
-            $bodyContent = HtmlAttributeApplier::apply($bodyContent, $htmlAttributes, TemplateSyntax::resolve($this->options->templateSyntax));
-        }
+        return OutlookConditionalMerger::minifyConditionalContent($bodyContent);
+    }
 
-        return $bodyContent;
+    public function applyHtmlAttributes(string $html, GlobalContext $globalContext): string
+    {
+        return HtmlAttributeApplier::apply($html, $globalContext->getHtmlAttributes(), TemplateSyntax::resolve($this->options->templateSyntax));
     }
 
     public function finalize(string $html, GlobalContext $globalContext): string
@@ -38,7 +37,7 @@ final class HtmlPostProcessor
         $syntaxes = TemplateSyntax::resolve($this->options->templateSyntax);
         $inlineStyles = $globalContext->getInlineStyles();
         if ($inlineStyles !== []) {
-            $html = CssInliner::inline($html, $inlineStyles, $this->options->juiceOptions ?? [], $syntaxes);
+            $html = CssInliner::inline($html, $inlineStyles, $this->options->juiceOptions ?? [], $syntaxes, $this->preservedCode());
         }
 
         if (str_contains($html, '<!--[if')) {
@@ -80,6 +79,19 @@ final class HtmlPostProcessor
         }
 
         return $html;
+    }
+
+    /**
+     * @return list<string> Regular expressions for the `~` delimiter
+     */
+    private function preservedCode(): array
+    {
+        $patterns = [];
+        foreach ($this->options->juicePreserveTags ?? [] as ['start' => $start, 'end' => $end]) {
+            $patterns[] = str_replace('~', '\\x7E', "(?:{$start})[\\s\\S]*?(?:{$end})");
+        }
+
+        return $patterns;
     }
 
     private function cleanOutput(string $html): string

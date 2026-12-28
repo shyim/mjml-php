@@ -107,7 +107,7 @@ final class MjImage extends BodyComponent
     private function getContentWidth(): int
     {
         $widthAttr = $this->getAttribute('width');
-        $width = $widthAttr !== null ? (int) $widthAttr : PHP_INT_MAX;
+        $width = is_numeric($widthAttr[0] ?? '') ? (int) $widthAttr : PHP_INT_MAX;
 
         $box = $this->getBoxWidths();
 
@@ -129,13 +129,13 @@ final class MjImage extends BodyComponent
             'usemap' => $this->getAttribute('usemap'),
         ];
 
-        if ($height !== null) {
+        if ($height !== null && $height !== '') {
             $imgAttrs['height'] = $height === 'auto' ? $height : (string) (int) $height;
         }
 
         $img = '<img' . $this->htmlAttributes($imgAttrs) . ' />';
 
-        if ($this->getAttribute('href') !== null) {
+        if (($this->getAttribute('href') ?? '') !== '') {
             return '<a' . $this->htmlAttributes([
                 'href' => $this->getAttribute('href'),
                 'target' => $this->getAttribute('target'),

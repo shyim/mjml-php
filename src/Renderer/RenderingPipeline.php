@@ -16,6 +16,7 @@ use MjmlPHP\MjmlResult;
 use MjmlPHP\Parser\MjmlParser;
 use MjmlPHP\Parser\Node;
 use MjmlPHP\Parser\ParseException;
+use MjmlPHP\Renderer\PostProcessor\CssInliner;
 use MjmlPHP\Validation\Rule\ValidationRuleInterface;
 use MjmlPHP\Validation\ValidationError;
 use MjmlPHP\Validation\ValidationException;
@@ -71,12 +72,14 @@ final class RenderingPipeline
 
         $bodyContent = $this->renderBodyContent($root, $bodyNode, $globalContext);
         $postProcessor = new HtmlPostProcessor($this->options);
-        $bodyContent = $postProcessor->prepareBody($bodyContent, $globalContext);
+        $bodyContent = $postProcessor->prepareBody($bodyContent);
 
         $skeleton = $this->options->skeleton;
         $html = $skeleton !== null
             ? $skeleton($bodyContent, $globalContext, $this->options)
             : (new Skeleton())->build($bodyContent, $globalContext, $this->options);
+
+        $html = $postProcessor->applyHtmlAttributes($html, $globalContext);
 
         foreach ($this->hooks as $hook) {
             $html = $hook->afterBodyRendered($html);
@@ -87,7 +90,7 @@ final class RenderingPipeline
             $html = $hook->afterPostProcess($html);
         }
 
-        return new MjmlResult(html: $html, ast: $root, errors: $validationErrors);
+        return new MjmlResult(html: $html, ast: $root, errors: $validationErrors, warnings: $globalContext->getWarnings());
     }
 
     private function parse(string $mjml): Node
@@ -143,30 +146,40 @@ final class RenderingPipeline
         $globalContext->setDir($dir !== '' ? $dir : $this->options->dir);
         $globalContext->setForceOWADesktop(($root->attributes['owa'] ?? '') === 'desktop');
         $globalContext->setFonts($this->options->fonts);
+        $globalContext->setAllowedUrlSchemes($this->options->allowedUrlSchemes);
+        $this->reportUnknownOptions($globalContext);
 
         return $globalContext;
     }
 
-    private function renderBodyContent(Node $root, Node $bodyNode, GlobalContext $globalContext): string
+    private function reportUnknownOptions(GlobalContext $globalContext): void
     {
-        $rawBeforeDoctype = '';
+        $supported = ['juiceOptions' => CssInliner::OPTIONS, 'minifyOptions' => HtmlMinifier::OPTIONS];
 
-        foreach ($root->children as $child) {
-            if ($child->tagName === 'mj-raw' && ($child->attributes['position'] ?? '') === 'file-start') {
-                $rawBeforeDoctype .= trim($child->content);
+        foreach ($supported as $option => $names) {
+            foreach ($this->options->{$option} ?? [] as $name => $value) {
+                // Turning off something that is not supported is fine
+                if (!\in_array($name, $names, true) && $value !== false && $value !== null) {
+                    $globalContext->addWarning("Ignored the unsupported key \"{$name}\" in {$option}.");
+                }
             }
         }
+    }
 
-        // Handle raw elements at file-start position
-        foreach ($bodyNode->children as $child) {
+    private function renderBodyContent(Node $root, Node $bodyNode, GlobalContext $globalContext): string
+    {
+        $rawBeforeDoctype = [];
+
+        // MJML only honors the position directly in <mjml>
+        foreach ($root->children as $child) {
             if ($child->tagName === 'mj-raw' && ($child->attributes['position'] ?? '') === 'file-start') {
-                $rawBeforeDoctype .= trim($child->content);
+                $rawBeforeDoctype[] = trim($child->content);
             }
         }
 
         $bodyContent = $this->renderBody($bodyNode, $globalContext);
 
-        $globalContext->setBeforeDoctype($rawBeforeDoctype);
+        $globalContext->setBeforeDoctype(implode("\n", $rawBeforeDoctype));
 
         return $bodyContent;
     }

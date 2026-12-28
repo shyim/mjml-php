@@ -45,8 +45,10 @@ final class UrlSanitizer
      * - Relative URLs, fragments (#foo), and protocol-relative URLs (//host) pass through.
      * - data: is allowed only for image MIME types (data:image/*).
      * - Unknown schemes are rejected.
+     *
+     * @param list<string> $extraSchemes Lower-cased schemes to allow besides the built-in ones
      */
-    public static function sanitize(string $url): string
+    public static function sanitize(string $url, array $extraSchemes = []): string
     {
         // Strip leading and embedded whitespace before scheme detection.
         // Browsers tolerate tabs/newlines inside URLs like "java\tscript:..",
@@ -69,7 +71,7 @@ final class UrlSanitizer
 
         $scheme = strtolower($match[1]);
 
-        if (\in_array($scheme, self::ALLOWED_SCHEMES, true)) {
+        if (\in_array($scheme, self::ALLOWED_SCHEMES, true) || \in_array($scheme, $extraSchemes, true)) {
             return $url;
         }
 

@@ -12,13 +12,14 @@ use MjmlPHP\MjmlOptions;
  */
 final class MjmlParser
 {
+    /** Elements without content or an end tag. */
+    private const VOID_ELEMENTS = [
+        'area', 'base', 'basefont', 'br', 'col', 'command', 'embed', 'frame', 'hr', 'img', 'input',
+        'isindex', 'keygen', 'link', 'meta', 'param', 'source', 'track', 'wbr',
+    ];
+
     /** @var list<string> Stack for circular include detection */
     private array $includeStack = [];
-
-    /** @var list<Node> Accumulated CSS includes to be added to mj-head */
-    private array $cssIncludes = [];
-
-    private LibXmlErrorCollector $libxmlErrors;
 
     private readonly bool $ignoreIncludes;
 
@@ -32,366 +33,271 @@ final class MjmlParser
     ) {
         $this->ignoreIncludes = ($options !== null) ? $options->ignoreIncludes : true;
         $this->keepComments = ($options !== null) ? $options->keepComments : true;
-        $this->libxmlErrors = new LibXmlErrorCollector();
         $this->includeResolver = new IncludeResolver($options);
     }
 
     /**
      * Parse an MJML string into a Node tree.
+     *
+     * Reads broken markup the way MJML does instead of rejecting it: missing
+     * end tags are added, and extra ones are ignored.
+     *
+     * @throws ParseException If includes are circular.
      */
     public function parse(string $mjml, ?string $filePath = null): Node
     {
         $this->includeStack = [];
-        $this->cssIncludes = [];
-        $this->libxmlErrors = new LibXmlErrorCollector();
 
-        // Empty / whitespace-only input: return an empty <mjml/> tree rather
-        // than triggering DOMDocument::loadXML's ValueError on empty source.
-        if (trim($mjml) === '') {
-            return new Node(tagName: 'mjml', file: $filePath);
-        }
-
-        // Pre-process: extract ending tag content before XML parsing.
-        // MJML authors write raw "&" in URLs. Escape those after extraction so
-        // loadXML() keeps the rest of the document instead of rejecting it.
-        $mjml = EndingTagExtractor::extract($mjml, $this->registry);
-        $mjml = XmlInputProcessor::prepare($mjml);
-
-        // Suppress XML errors and handle them ourselves.
-        //
-        // Safety notes for libxml usage in this method and parseIncludeContent():
-        // - LIBXML_NONET disables network access for external DTDs / entities.
-        // - PHP 8 (with libxml >= 2.9) does not resolve external entities by
-        //   default, so XXE is not exploitable through this parser. We do not
-        //   call libxml_disable_entity_loader() (deprecated since PHP 8).
-        $collector = $this->libxmlErrors;
-        $collector->start();
-
-        $doc = new \DOMDocument();
-        $doc->loadXML($mjml, \LIBXML_NONET | \LIBXML_NOWARNING);
-
-        $collector->collect(restorePrevious: true);
-        $this->assertReadable($filePath);
-
-        XmlInputProcessor::restore($doc);
-
-        $root = $doc->documentElement;
-
-        if ($root === null) {
-            return new Node(tagName: 'mjml', file: $filePath);
-        }
-
-        $node = $this->domToNode($root, $filePath);
-
-        // Merge accumulated CSS includes into mj-head
-        if ($this->cssIncludes !== []) {
-            $this->mergeCssIncludes($node);
-        }
-
-        return $node;
+        return $this->parseMarkup($mjml, $filePath);
     }
 
-    /**
-     * Convert a DOMElement to our Node tree.
-     *
-     * Note: mutates $this->cssIncludes when nested mj-include tags
-     * contribute CSS/MJML head children.
-     *
-     * @phpstan-impure
-     */
-    private function domToNode(\DOMElement $element, ?string $filePath): Node
+    private function parseMarkup(string $mjml, ?string $filePath): Node
     {
-        $attributes = [];
-        foreach ($element->attributes ?? [] as $attr) {
-            /** @var \DOMAttr $attr */
-            $attributes[$attr->name] = $attr->value;
+        $reader = new MarkupReader($mjml);
+        $root = null;
+
+        /** @var list<array{string, Node|null}> $open Open elements; an mj-include has no node */
+        $open = [];
+        /** @var list<Node> $cssIncludes */
+        $cssIncludes = [];
+
+        while (($token = $reader->next()) !== null) {
+            $current = self::currentNode($open);
+
+            if ($token['type'] === 'close') {
+                $names = array_column($open, 0);
+                $index = array_search($token['name'], array_reverse($names, true), true);
+                if ($index !== false) {
+                    $open = \array_slice($open, 0, $index);
+                }
+                continue;
+            }
+
+            if ($token['type'] === 'text') {
+                if ($current !== null && trim($token['text']) !== '') {
+                    $current->content = trim($current->content . trim($token['text']));
+                }
+                continue;
+            }
+
+            if ($token['type'] === 'comment') {
+                if ($current !== null && $this->keepComments) {
+                    self::append($current, new Node(
+                        tagName: 'mj-raw',
+                        content: '<!--' . $token['text'] . '-->',
+                        line: $token['line'],
+                        file: $filePath,
+                        isComment: true,
+                    ));
+                }
+                continue;
+            }
+
+            ['name' => $name, 'attributes' => $attributes, 'line' => $line] = $token;
+            $isClosed = $token['selfClosing'] || \in_array($name, self::VOID_ELEMENTS, true);
+
+            if ($name === 'mj-include') {
+                if ($root !== null && $current !== null) {
+                    $this->handleInclude($attributes, $line, $filePath, $current, $root, $cssIncludes);
+                }
+                if (!$isClosed) {
+                    $open[] = [$name, null];
+                }
+                continue;
+            }
+
+            $node = new Node(tagName: $name, attributes: $attributes, line: $line, file: $filePath);
+            if ($current !== null) {
+                self::append($current, $node);
+            } elseif ($root === null || $root->tagName !== 'mjml') {
+                $root = $node;
+            } else {
+                // Markup after </mjml> has no place in the email.
+                continue;
+            }
+
+            if ($isClosed) {
+                continue;
+            }
+
+            if ($this->registry->isEndingTag($name)) {
+                $content = $reader->readContent($name, array_column($open, 0));
+                $node->content = trim($content) === '' ? '' : $content;
+                continue;
+            }
+
+            $open[] = [$name, $node];
         }
 
-        // Check for ending tag content stored as special attribute
-        $content = '';
-        if (isset($attributes['__mjml_content__'])) {
-            $content = base64_decode($attributes['__mjml_content__']);
-            unset($attributes['__mjml_content__']);
-        }
-
-        $children = [];
-        foreach ($element->childNodes as $child) {
-            if ($child instanceof \DOMElement) {
-                // Handle mj-include
-                if ($child->tagName === 'mj-include') {
-                    $includedChildren = $this->handleInclude($child, $filePath);
-                    if ($includedChildren !== null) {
-                        foreach ($includedChildren as $includedChild) {
-                            $children[] = $includedChild;
-                        }
-                    }
-                    continue;
-                }
-
-                $children[] = $this->domToNode($child, $filePath);
-            } elseif ($child instanceof \DOMText && trim($child->textContent) !== '') {
-                // Text content outside of ending tags
-                if ($content === '') {
-                    $content = $child->textContent;
-                }
-            } elseif ($child instanceof \DOMComment && $this->keepComments) {
-                $children[] = new Node(
-                    tagName: 'mj-raw',
-                    content: '<!--' . $child->textContent . '-->',
-                    line: $child->getLineNo(),
-                    file: $filePath,
-                    isComment: true,
-                );
+        $root ??= new Node(tagName: 'mjml', file: $filePath);
+        if ($cssIncludes !== []) {
+            $head = self::headOf($root);
+            foreach ($cssIncludes as $style) {
+                self::append($head, $style);
             }
         }
 
-        $node = new Node(
-            tagName: $element->tagName,
-            attributes: $attributes,
-            children: $children,
-            content: $content,
-            line: $element->getLineNo(),
-            file: $filePath,
-        );
-
-        // Set parent references
-        foreach ($children as $child) {
-            $child->parent = $node;
-        }
-
-        return $node;
+        return $root;
     }
 
     /**
-     * Handle mj-include elements by loading and parsing the referenced file.
-     *
-     * Returns an array of child Nodes to be inserted in place of the include,
-     * or null if the include should be ignored.
-     *
-     * @return list<Node>|null
+     * @param list<array{string, Node|null}> $open
      */
-    private function handleInclude(\DOMElement $element, ?string $currentFile): ?array
+    private static function currentNode(array $open): ?Node
     {
-        // If includes are ignored, skip entirely (no denial comment either)
-        if ($this->ignoreIncludes) {
-            return null;
+        for ($index = \count($open) - 1; $index >= 0; $index--) {
+            if ($open[$index][1] !== null) {
+                return $open[$index][1];
+            }
         }
 
-        $path = $element->getAttribute('path');
+        return null;
+    }
 
-        if ($path === '') {
-            return null;
+    private static function append(Node $parent, Node $child): void
+    {
+        $child->parent = $parent;
+        $parent->children[] = $child;
+    }
+
+    /**
+     * The mj-head of the document, which is created if there is none.
+     */
+    private static function headOf(Node $root): Node
+    {
+        $head = $root->findFirstByTag('mj-head');
+        if ($head === null) {
+            $head = new Node(tagName: 'mj-head', file: $root->file);
+            self::append($root, $head);
         }
 
-        $type = $element->getAttribute('type');
-        $line = $element->getLineNo();
+        return $head;
+    }
 
-        // CSS and HTML includes are handled differently
+    /**
+     * Load the file of an mj-include and add its nodes at the current position.
+     *
+     * @param array<string, string> $attributes
+     * @param list<Node> $cssIncludes Receives styles, which belong at the end of mj-head
+     */
+    private function handleInclude(array $attributes, int $line, ?string $currentFile, Node $current, Node $root, array &$cssIncludes): void
+    {
+        $path = $attributes['path'] ?? '';
+        if ($this->ignoreIncludes || $path === '') {
+            return;
+        }
+
+        $type = $attributes['type'] ?? '';
         if ($type === 'css' || $type === 'html') {
-            return $this->handleCssHtmlInclude(
-                $path,
-                $type,
-                $element->getAttribute('css-inline') === 'inline',
-                $currentFile,
-                $line,
-            );
+            $node = $this->includeCssOrHtml($path, $type, ($attributes['css-inline'] ?? '') === 'inline', $currentFile, $line);
+            if ($node->tagName === 'mj-style') {
+                $cssIncludes[] = $node;
+            } else {
+                self::append($current, $node);
+            }
+
+            return;
         }
 
-        // MJML include (default type)
-        return $this->handleMjmlInclude($path, $currentFile, $line);
+        $this->includeMjml($path, $currentFile, $line, $current, $root);
     }
 
     /**
      * Handle CSS or HTML file includes.
-     *
-     * @return list<Node>
      */
-    private function handleCssHtmlInclude(string $path, string $type, bool $cssInline, ?string $currentFile, int $line = 0): array
+    private function includeCssOrHtml(string $path, string $type, bool $cssInline, ?string $currentFile, int $line): Node
     {
         $absolutePath = $this->includeResolver->resolve($path, $currentFile);
 
         if ($absolutePath === null) {
-            return [new Node(tagName: 'mj-raw', content: '<!-- mj-include denied -->', file: $currentFile, line: $line)];
+            return self::deniedInclude($currentFile, $line);
         }
 
         $fileContent = $this->includeResolver->read($absolutePath);
 
         if ($fileContent === null) {
-            return [new Node(
-                tagName: 'mj-raw',
-                content: "<!-- mj-include fails to read file : {$path} at {$absolutePath} -->",
-                file: $currentFile,
-                line: $line,
-                errors: [
-                    ['type' => 'include', 'params' => ['file' => $path, 'partialPath' => $absolutePath]],
-                ],
-            )];
+            return self::unreadableInclude($path, $absolutePath, $currentFile, $line);
         }
 
         if ($type === 'html') {
-            return [new Node(tagName: 'mj-raw', content: $fileContent, file: $absolutePath)];
+            return new Node(tagName: 'mj-raw', content: $fileContent, file: $absolutePath);
         }
 
-        // CSS includes are added to mj-head as mj-style
-        $attributes = $cssInline ? ['inline' => 'inline'] : [];
-        $this->cssIncludes[] = new Node(
+        return new Node(
             tagName: 'mj-style',
-            attributes: $attributes,
+            attributes: $cssInline ? ['inline' => 'inline'] : [],
             content: $fileContent,
             file: $absolutePath,
         );
-
-        // CSS includes don't produce inline children
-        return [];
     }
 
     /**
-     * Handle MJML file includes.
+     * Handle MJML file includes: the body goes to the current position, and
+     * the head to the end of what mj-head holds so far.
      *
-     * Reads the included file, parses it, and merges body children
-     * into the current tree (matching JS behavior).
-     *
-     * @return list<Node>|null
+     * @throws ParseException If the file includes itself.
      */
-    private function handleMjmlInclude(string $path, ?string $currentFile, int $line = 0): ?array
+    private function includeMjml(string $path, ?string $currentFile, int $line, Node $current, Node $root): void
     {
         $absolutePath = $this->includeResolver->resolve($path, $currentFile);
 
         if ($absolutePath === null) {
-            return [new Node(tagName: 'mj-raw', content: '<!-- mj-include denied -->', file: $currentFile, line: $line)];
+            self::append($current, self::deniedInclude($currentFile, $line));
+            return;
         }
 
-        // Circular include detection
         if (\in_array($absolutePath, $this->includeStack, true)) {
             throw new ParseException("Circular inclusion detected on file : {$absolutePath}");
         }
 
-        $this->includeStack[] = $absolutePath;
-
         $fileContent = $this->includeResolver->read($absolutePath);
 
         if ($fileContent === null) {
-            array_pop($this->includeStack);
-            return [new Node(
-                tagName: 'mj-raw',
-                content: "<!-- mj-include fails to read file : {$path} at {$absolutePath} -->",
-                file: $currentFile,
-                line: $line,
-                errors: [
-                    ['type' => 'include', 'params' => ['file' => $path, 'partialPath' => $absolutePath]],
-                ],
-            )];
+            self::append($current, self::unreadableInclude($path, $absolutePath, $currentFile, $line));
+            return;
         }
 
         // If content doesn't have <mjml> wrapper, add one
-        if (stripos($fileContent, '<mjml>') === false) {
+        if (preg_match('/<mjml[\s>]/i', $fileContent) !== 1) {
             $fileContent = "<mjml><mj-body>{$fileContent}</mj-body></mjml>";
         }
 
-        // Parse the included MJML (recursive — handles nested includes)
-        $includedRoot = $this->parseIncludeContent($fileContent, $absolutePath);
-
+        $this->includeStack[] = $absolutePath;
+        $included = $this->parseMarkup($fileContent, $absolutePath);
         array_pop($this->includeStack);
 
-        if ($includedRoot->tagName !== 'mjml') {
-            return null;
-        }
-
-        // Merge body children into current position
-        $body = $includedRoot->findFirstByTag('mj-body');
-        $resultChildren = [];
-
-        if ($body !== null) {
-            foreach ($body->children as $child) {
-                $resultChildren[] = $child;
-            }
-        }
-
-        // Merge head children into root mj-head (will be added later via cssIncludes)
-        $head = $includedRoot->findFirstByTag('mj-head');
-        if ($head !== null) {
-            foreach ($head->children as $child) {
-                $this->cssIncludes[] = $child;
-            }
-        }
-
-        return $resultChildren !== [] ? $resultChildren : null;
-    }
-
-    /**
-     * Parse included MJML content (handles recursive includes via domToNode).
-     */
-    private function parseIncludeContent(string $mjml, string $filePath): Node
-    {
-        $mjml = EndingTagExtractor::extract($mjml, $this->registry);
-        $mjml = XmlInputProcessor::prepare($mjml);
-
-        $collector = $this->libxmlErrors;
-        $collector->start();
-
-        $doc = new \DOMDocument();
-        $doc->loadXML($mjml, \LIBXML_NONET | \LIBXML_NOWARNING);
-
-        $collector->collect();
-        $this->assertReadable($filePath);
-
-        XmlInputProcessor::restore($doc);
-
-        $root = $doc->documentElement;
-
-        if ($root === null) {
-            return new Node(tagName: 'mjml', file: $filePath);
-        }
-
-        return $this->domToNode($root, $filePath);
-    }
-
-    /**
-     * A fatal libxml error leaves no usable tree, so rendering on would produce an empty email.
-     *
-     * @throws ParseException
-     */
-    private function assertReadable(?string $filePath): void
-    {
-        if (!$this->libxmlErrors->hasFatalErrors()) {
+        if ($included->tagName !== 'mjml') {
             return;
         }
 
-        $source = $filePath !== null ? " in {$filePath}" : '';
+        foreach ($included->findFirstByTag('mj-body')->children ?? [] as $child) {
+            self::append($current, $child);
+        }
 
-        throw new ParseException(
-            "Malformed MJML{$source}: " . implode('; ', $this->libxmlErrors->getErrorMessages()),
+        $includedHead = $included->findFirstByTag('mj-head');
+        if ($includedHead !== null) {
+            $head = self::headOf($root);
+            foreach ($includedHead->children as $child) {
+                self::append($head, $child);
+            }
+        }
+    }
+
+    private static function deniedInclude(?string $file, int $line): Node
+    {
+        return new Node(tagName: 'mj-raw', content: '<!-- mj-include denied -->', file: $file, line: $line);
+    }
+
+    private static function unreadableInclude(string $path, string $absolutePath, ?string $file, int $line): Node
+    {
+        return new Node(
+            tagName: 'mj-raw',
+            content: "<!-- mj-include fails to read file : {$path} at {$absolutePath} -->",
+            file: $file,
+            line: $line,
+            errors: [
+                ['type' => 'include', 'params' => ['file' => $path, 'partialPath' => $absolutePath]],
+            ],
         );
-    }
-
-    /**
-     * Merge accumulated CSS includes into the mj-head node.
-     *
-     * If no mj-head exists, create one.
-     */
-    private function mergeCssIncludes(Node $root): void
-    {
-        if ($this->cssIncludes === []) {
-            return;
-        }
-
-        $head = $root->findFirstByTag('mj-head');
-
-        if ($head === null) {
-            // Create mj-head and add it as a child of mjml
-            $head = new Node(tagName: 'mj-head', file: $root->file);
-            $head->parent = $root;
-            $root->children[] = $head;
-        }
-
-        foreach ($this->cssIncludes as $cssNode) {
-            $cssNode->parent = $head;
-            $head->children[] = $cssNode;
-        }
-    }
-
-    public function getLibxmlErrors(): LibXmlErrorCollector
-    {
-        return $this->libxmlErrors;
     }
 }

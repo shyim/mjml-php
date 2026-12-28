@@ -87,7 +87,7 @@ final class MjText extends BodyComponent
     {
         $height = $this->getAttribute('height');
 
-        if ($height !== null) {
+        if ($height !== null && $height !== '') {
             return '<!--[if mso | IE]><table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr><td height="' . $height . '" style="vertical-align:top;height:' . $height . ';"><![endif]-->'
                 . $this->renderContent()
                 . '<!--[if mso | IE]></td></tr></table><![endif]-->';
