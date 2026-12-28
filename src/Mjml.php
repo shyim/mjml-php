@@ -104,7 +104,7 @@ final class Mjml
     /**
      * Render MJML string to HTML.
      *
-     * @throws \MjmlPHP\Parser\ParseException If the MJML markup is malformed or has no mj-body.
+     * @throws \MjmlPHP\Parser\ParseException If the MJML has no mj-body or its includes are circular.
      * @throws \MjmlPHP\Validation\ValidationException If validation fails in Strict mode.
      */
     public function toHtml(string $mjml): MjmlResult
@@ -120,7 +120,7 @@ final class Mjml
      * @param list<class-string<\MjmlPHP\Component\ComponentInterface>> $components
      *        Optional extra component classes to register before rendering.
      *
-     * @throws \MjmlPHP\Parser\ParseException If the MJML markup is malformed or has no mj-body.
+     * @throws \MjmlPHP\Parser\ParseException If the MJML has no mj-body or its includes are circular.
      * @throws \MjmlPHP\Validation\ValidationException If validation fails in Strict mode.
      */
     public static function render(string $mjml, ?MjmlOptions $options = null, array $components = []): MjmlResult
