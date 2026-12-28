@@ -21,6 +21,8 @@ use PHPUnit\Framework\TestCase;
  * To regenerate reference files:
  *   for f in tests/Snapshot/Fixtures/*.mjml; do npx mjml@5.4.1 "$f" --no-minify -o "${f%.mjml}.html"; done
  *
+ * Carousel ids are random. The fixtures use zeros instead: see the "Snapshot Drift" job for how.
+ *
  * Both documents are parsed into a DOM and compared structurally. Only
  * known cosmetic differences from the JS CLI's beautification pass are
  * normalised away (whitespace inside tags/conditional comments, formatting
@@ -46,7 +48,7 @@ final class SnapshotTest extends TestCase
         ));
 
         $expected = self::canonicalize($expectedHtml);
-        $actual = self::canonicalize($result->html);
+        $actual = self::canonicalize(self::fixCarouselIds($result->html));
 
         self::assertSame(
             $expected,
@@ -79,7 +81,7 @@ final class SnapshotTest extends TestCase
 
         self::assertSame(
             $expectedHtml,
-            $result->html,
+            self::fixCarouselIds($result->html, minified: true),
             sprintf(
                 "Minified snapshot mismatch for '%s'.\n\nRegenerate with mjml@5.4.1 (minify=true, beautify=false) from %s\n",
                 $name,
@@ -109,6 +111,22 @@ final class SnapshotTest extends TestCase
 
             yield $name => [$name, $mjmlFile, $htmlFile];
         }
+    }
+
+    /** mj-carousel gets a random id on every render; the fixtures use zeros instead. */
+    private static function fixCarouselIds(string $html, bool $minified = false): string
+    {
+        $html = preg_replace('/mj-carousel-(radio-)?[0-9a-f]{16}/', 'mj-carousel-${1}0000000000000000', $html) ?? $html;
+
+        // Minifying sorts class names, so their order depends on the id
+        return preg_replace_callback('/class="([^"]*mj-carousel-0{16}[^"]*)"/', static function (array $matches) use ($minified): string {
+            $classes = explode(' ', $matches[1]);
+            if ($minified) {
+                sort($classes, SORT_STRING);
+            }
+
+            return 'class="' . implode(' ', $classes) . '"';
+        }, $html) ?? $html;
     }
 
     private static function canonicalize(string $html): string
@@ -157,7 +175,7 @@ final class SnapshotTest extends TestCase
                 $content = CssMinifier::minify($node->textContent, self::syntaxes());
                 // PHP emits selectors without spaces around combinators while JS keeps them.
                 $content = preg_replace('/\s*([>~,])\s*/', '$1', $content) ?? $content;
-                $content = preg_replace('/\s*\+\s*(?=[*.#\[])/', '+', $content) ?? $content;
+                $content = preg_replace('/\s*\+\s*(?=[a-z*.#\[])/', '+', $content) ?? $content;
 
                 return "<{$tag}{$attributeString}>{$content}</{$tag}>";
             }

@@ -17,8 +17,10 @@ final class WidthParserTest extends TestCase
     {
         yield '1px' => ['1px', 1.0, 'px'];
         yield '33.3px' => ['33.3px', 33.0, 'px']; // parseInt truncates decimals for px
-        yield '33.3%' => ['33.3%', 33.3, '%']; // parseFloat preserves decimals for %
+        yield '33.3%' => ['33.3%', 33.0, '%'];
         yield '100%' => ['100%', 100.0, '%'];
+        yield 'no unit' => ['300', 300.0, 'px'];
+        yield 'auto' => ['auto', 0.0, 'auto'];
         yield '600px' => ['600px', 600.0, 'px'];
     }
 
@@ -33,8 +35,8 @@ final class WidthParserTest extends TestCase
 
     public function testParseFloatToIntDisabled(): void
     {
-        $result = WidthParser::parse('33.3px', parseFloatToInt: false);
-        self::assertSame(33.3, $result['value']);
-        self::assertSame('px', $result['unit']);
+        self::assertSame(['value' => 33.3, 'unit' => '%'], WidthParser::parse('33.3%', parseFloatToInt: false));
+        // Only percentages can keep their fraction
+        self::assertSame(['value' => 33.0, 'unit' => 'px'], WidthParser::parse('33.3px', parseFloatToInt: false));
     }
 }

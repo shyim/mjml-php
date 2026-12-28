@@ -20,7 +20,7 @@ class MjGroupTest extends AbstractIntegrationTest
     }
 
     #[DataProvider('outputModes')]
-    public function testFractionalGroupWidthsKeepDistinctClassAndChildWidths(bool $minify, bool $beautify): void
+    public function testFractionalPixelWidthsAreTruncated(bool $minify, bool $beautify): void
     {
         $html = Mjml::render(
             '<mjml><mj-body><mj-section><mj-group width="200.5px" direction="rtl">'
@@ -29,9 +29,9 @@ class MjGroupTest extends AbstractIntegrationTest
             new MjmlOptions(minify: $minify, beautify: $beautify),
         )->html;
 
-        self::assertStringContainsString('mj-column-px-200-5 mj-outlook-group-fix', $html);
+        self::assertStringContainsString('mj-column-px-200 mj-outlook-group-fix', $html);
         self::assertMatchesRegularExpression('/direction:\\s*rtl/', $html);
-        self::assertMatchesRegularExpression('/width:\\s*50.25%/', $html);
+        self::assertMatchesRegularExpression('/width:\\s*50%/', $html);
         self::assertStringContainsString('Raw sibling', $html);
     }
 
@@ -84,6 +84,6 @@ class MjGroupTest extends AbstractIntegrationTest
             . '<mj-column width="100.5px"><mj-text>Half</mj-text></mj-column>'
             . '</mj-group></mj-section></mj-body></mjml>');
 
-        self::assertStringContainsString('display:inline-block;vertical-align:top;width:16.75%', $html);
+        self::assertStringContainsString('display:inline-block;vertical-align:top;width:16.666667%', $html);
     }
 }

@@ -21,78 +21,70 @@ final readonly class GroupLayout
 
     public function getChildContainerWidth(): string
     {
-        $parentWidth = $this->renderContext->containerWidth;
-        $nonRawSiblings = $this->renderContext->nonRawSiblings;
-        $width = $this->attributes['width'] ?? null;
-        $containerWidth = $width === null
-            ? ((float) $parentWidth / max($nonRawSiblings, 1)) . 'px'
-            : $width;
-        $parsed = WidthParser::parse($containerWidth);
+        $parentWidth = (float) $this->renderContext->containerWidth;
+        $width = $this->getWidthAttribute()
+            ?? ColumnLayout::jsNumberString($parentWidth / max($this->renderContext->nonRawSiblings, 1)) . 'px';
+        $parsed = WidthParser::parse($width, parseFloatToInt: false);
+        $pixels = $parsed['unit'] === '%' ? $parentWidth * $parsed['value'] / 100 : $parsed['value'];
 
-        if ($parsed['unit'] === '%') {
-            return ((float) $parentWidth * $parsed['value'] / 100 - $this->horizontalPadding) . 'px';
-        }
-
-        return ($parsed['value'] - $this->horizontalPadding) . 'px';
+        return ColumnLayout::jsNumberString($pixels - $this->horizontalPadding) . 'px';
     }
 
-    /** @return array{unit: string, parsedWidth: float} */
+    /** The width, or null if it is missing or empty. */
+    private function getWidthAttribute(): ?string
+    {
+        $width = $this->attributes['width'] ?? '';
+
+        return $width === '' ? null : $width;
+    }
+
+    /** @return array{value: float, unit: string} */
     private function getParsedWidth(): array
     {
-        $nonRawSiblings = $this->renderContext->nonRawSiblings;
-        $width = $this->attributes['width'] ?? null;
+        $width = $this->getWidthAttribute()
+            ?? ColumnLayout::jsNumberString(100 / max($this->renderContext->nonRawSiblings, 1)) . '%';
 
-        if ($width === null) {
-            $width = (100 / max($nonRawSiblings, 1)) . '%';
-        }
-
-        $parsed = WidthParser::parse($width, parseFloatToInt: false);
-
-        return ['unit' => $parsed['unit'], 'parsedWidth' => $parsed['value']];
+        return WidthParser::parse($width, parseFloatToInt: false);
     }
 
     public function getWidthAsPixel(): string
     {
-        $containerWidth = $this->renderContext->containerWidth;
-        $width = $this->getParsedWidth();
-        $parsed = WidthParser::parse($width['parsedWidth'] . $width['unit']);
+        $parsed = $this->getParsedWidth();
+        $pixels = $parsed['unit'] === '%'
+            ? (float) $this->renderContext->containerWidth * $parsed['value'] / 100
+            : $parsed['value'];
 
-        if ($parsed['unit'] === '%') {
-            return ((float) $containerWidth * $parsed['value'] / 100) . 'px';
-        }
-
-        return $parsed['value'] . 'px';
+        return ColumnLayout::jsNumberString($pixels) . 'px';
     }
 
     /** @return array{className: string, width: string, unit: string} */
     public function getWidthClass(): array
     {
         $parsed = $this->getParsedWidth();
-        $width = (string) $parsed['parsedWidth'];
-        $className = match ($parsed['unit']) {
-            '%' => 'mj-column-per-' . str_replace('.', '-', $width),
-            default => 'mj-column-px-' . str_replace('.', '-', $width),
-        };
 
-        return ['className' => $className, 'width' => $width, 'unit' => $parsed['unit']];
+        return [
+            'className' => ($parsed['unit'] === '%' ? 'mj-column-per-' : 'mj-column-px-') . (int) $parsed['value'],
+            'width' => ColumnLayout::jsNumberString($parsed['value']),
+            'unit' => $parsed['unit'],
+        ];
     }
 
     public function getElementWidth(?string $width): string
     {
-        $containerWidth = $this->renderContext->containerWidth;
-        $nonRawSiblings = $this->renderContext->nonRawSiblings;
-        $groupWidth = (float) $this->getChildContainerWidth();
+        if ($width === null || $width === '') {
+            $containerWidth = (int) $this->renderContext->containerWidth;
 
-        if ($width === null) {
-            return ((int) ((float) $containerWidth) / max((int) $nonRawSiblings, 1)) . 'px';
+            return ColumnLayout::jsNumberString($containerWidth / max($this->renderContext->nonRawSiblings, 1)) . 'px';
         }
 
-        $parsed = WidthParser::parse($width);
+        $parsed = WidthParser::parse($width, parseFloatToInt: false);
 
         if ($parsed['unit'] === '%') {
-            return (100 * $parsed['value'] / max($groupWidth, 1)) . 'px';
+            $groupWidth = (float) $this->getChildContainerWidth();
+
+            return ColumnLayout::jsNumberString(100 * $parsed['value'] / max($groupWidth, 1)) . 'px';
         }
 
-        return $parsed['value'] . $parsed['unit'];
+        return ColumnLayout::jsNumberString($parsed['value']) . $parsed['unit'];
     }
 }

@@ -81,7 +81,7 @@ class MjSection extends BodyComponent
         $hasBorderRadius = $this->hasBorderRadius();
         $isFirstSection = $this->renderContext->index === 0;
 
-        if ($this->hasBackground()) {
+        if (($this->getAttribute('background-url') ?? '') !== '') {
             $background = [
                 'background' => $this->getBackground(),
                 'background-position' => $this->getBackgroundString(),
@@ -200,7 +200,7 @@ class MjSection extends BodyComponent
 
         $bgcolorAttr = [];
         $bgColor = $this->getAttribute('background-color');
-        if ($bgColor !== null) {
+        if ($bgColor !== null && $bgColor !== '') {
             $bgcolorAttr['bgcolor'] = $bgColor;
         }
 

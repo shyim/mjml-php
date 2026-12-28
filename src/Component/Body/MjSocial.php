@@ -79,7 +79,7 @@ final class MjSocial extends BodyComponent
     {
         $base = [];
         $innerPadding = $this->getAttribute('inner-padding');
-        if ($innerPadding !== null) {
+        if ($innerPadding !== null && $innerPadding !== '') {
             $base['padding'] = $innerPadding;
         }
 

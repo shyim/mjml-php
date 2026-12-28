@@ -32,7 +32,7 @@ final class SectionBackground
     {
         $parsed = BackgroundParser::parsePosition($position);
 
-        return ['posX' => $x ?? $parsed['x'], 'posY' => $y ?? $parsed['y']];
+        return ['posX' => $x ?: $parsed['x'], 'posY' => $y ?: $parsed['y']];
     }
 
     /** @param array{posX: string, posY: string} $position

@@ -41,10 +41,6 @@ final class MjRaw extends BodyComponent
 
     public function render(): string
     {
-        if ($this->getAttribute('position') === 'file-start') {
-            return '';
-        }
-
         if ($this->node->isComment) {
             return $this->getContent();
         }

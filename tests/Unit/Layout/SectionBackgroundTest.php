@@ -21,11 +21,11 @@ final class SectionBackgroundTest extends TestCase
         self::assertSame("url('') / ", SectionBackground::getCss('', ['url' => '', 'position' => '', 'size' => '', 'repeat' => '']));
     }
 
-    public function testExplicitPositionsOverrideParsedAxesIncludingEmptyStrings(): void
+    public function testExplicitPositionsOverrideParsedAxesUnlessEmpty(): void
     {
         self::assertSame(['posX' => 'left', 'posY' => 'bottom'], SectionBackground::getPosition('bottom left', null, null));
         self::assertSame(['posX' => '25%', 'posY' => 'bottom'], SectionBackground::getPosition('bottom left', '25%', null));
-        self::assertSame(['posX' => '', 'posY' => '75%'], SectionBackground::getPosition('top center', '', '75%'));
+        self::assertSame(['posX' => 'center', 'posY' => '75%'], SectionBackground::getPosition('top center', '', '75%'));
         self::assertSame(['posX' => 'center', 'posY' => 'top'], SectionBackground::getPosition('left top extra', null, null));
     }
 

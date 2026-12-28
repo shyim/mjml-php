@@ -112,19 +112,9 @@ final class MjCarousel extends BodyComponent
 
     private function thumbnailsWidth(): string
     {
-        $childCount = \count($this->node->children);
-        if ($childCount === 0) {
-            return '0';
-        }
-
-        $tbWidth = $this->getAttribute('tb-width');
-        if ($tbWidth) {
-            return $tbWidth;
-        }
-
-        $parentWidth = (float) $this->renderContext->containerWidth;
-
-        return min($parentWidth / $childCount, 110) . 'px';
+        // MJML means to shrink thumbnails that don't fit, but reads a width that is never set,
+        // so they are always 110px wide.
+        return $this->getAttribute('tb-width') ?: '110px';
     }
 
     public function getComponentHeadStyle(): string
