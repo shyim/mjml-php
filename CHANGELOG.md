@@ -20,7 +20,7 @@ This release targets MJML 5.4.1.
     - `thumbnails` and `tb-width` on `mj-carousel-image` (set them on `mj-carousel`)
     - internal attributes that components pass to their children, such as `accordion-font-family`
 - An `mj-include` that cannot be read is now a validation error, so it throws in Strict mode instead of leaving only an HTML comment.
-- Malformed markup no longer throws a `ParseException`. It is read as leniently as in MJML, so use strict validation to catch mistakes. Circular includes still throw.
+- Malformed markup no longer throws a `ParseException`. It is read as leniently as in MJML, and strict validation does not report mistakes such as an unclosed tag. Circular includes still throw.
 - An empty string, or a template without `mj-body`, now throws a `ParseException` at every validation level instead of rendering an empty email.
 - `!important` rules in `<mj-style inline="inline">` now override a component's own styles. Emails that already use them can look different.
 - Rendered HTML can change in these cases:
