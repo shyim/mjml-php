@@ -166,7 +166,7 @@ abstract class BodyComponent extends AbstractComponent
      * Render child nodes as HTML.
      *
      * @param list<Node>|null $children
-     * @param array<string, string> $attributes Extra attributes to merge into children
+     * @param array<string, string> $attributes Values passed down to the children, which their mj-attributes defaults, classes and own attributes override
      * @param callable|null $renderer Custom renderer function (receives component, returns string)
      */
     protected function renderChildren(
@@ -204,17 +204,20 @@ abstract class BodyComponent extends AbstractComponent
                 continue;
             }
 
-            // Merge extra attributes
+            // Kept apart from the child's own attributes, which rank above mj-attributes and mj-class
             $childNode = $child;
             if ($attributes !== []) {
                 $childNode = new Node(
                     tagName: $child->tagName,
-                    attributes: array_merge($attributes, $child->attributes),
+                    attributes: $child->attributes,
                     children: $child->children,
                     content: $child->content,
                     line: $child->line,
                     file: $child->file,
                     parent: $child->parent,
+                    errors: $child->errors,
+                    isComment: $child->isComment,
+                    inheritedAttributes: $attributes,
                 );
             }
 

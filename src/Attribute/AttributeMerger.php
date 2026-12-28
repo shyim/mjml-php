@@ -34,6 +34,8 @@ final class AttributeMerger
             $attrs = array_merge($attrs, $defaultAttributes['mj-all']);
         }
 
+        $attrs = array_merge($attrs, $node->inheritedAttributes);
+
         // Apply component-specific defaults from mj-attributes
         if (isset($defaultAttributes[$componentName])) {
             $attrs = array_merge($attrs, $defaultAttributes[$componentName]);

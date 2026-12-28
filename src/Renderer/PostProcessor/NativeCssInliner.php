@@ -55,10 +55,18 @@ final class NativeCssInliner
                 $style = $element->getAttribute('style');
                 $inline = [];
                 foreach ($inlineCache[$style] ??= InlineCssRules::parseDeclarations($style) as $declaration) {
+                    if (isset($inline[$declaration[0]]) && $inline[$declaration[0]][2] && !$declaration[2]) {
+                        continue;
+                    }
                     $inline[$declaration[0]] = $declaration;
                 }
-                foreach ($inline as $name => $_) {
-                    unset($properties[$name]);
+                foreach ($inline as $name => $declaration) {
+                    // Inline styles win unless only the rule is !important.
+                    if (isset($properties[$name]) && $properties[$name][2] && !$declaration[2]) {
+                        unset($inline[$name]);
+                    } else {
+                        unset($properties[$name]);
+                    }
                 }
                 $parts = [];
                 foreach (array_merge($properties, $inline) as [$name, $value]) {

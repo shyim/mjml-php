@@ -15,6 +15,7 @@ use MjmlPHP\MjmlOptions;
 use MjmlPHP\MjmlResult;
 use MjmlPHP\Parser\MjmlParser;
 use MjmlPHP\Parser\Node;
+use MjmlPHP\Parser\ParseException;
 use MjmlPHP\Validation\Rule\ValidationRuleInterface;
 use MjmlPHP\Validation\ValidationError;
 use MjmlPHP\Validation\ValidationException;
@@ -56,6 +57,10 @@ final class RenderingPipeline
         $globalContext = $this->createGlobalContext($root);
         $headNode = $root->findFirstByTag('mj-head');
         $bodyNode = $root->findFirstByTag('mj-body');
+
+        if ($bodyNode === null) {
+            throw new ParseException('Malformed MJML: no <mj-body> found inside the root element.');
+        }
 
         if ($headNode !== null) {
             $this->processHead($headNode, $globalContext);
@@ -142,9 +147,8 @@ final class RenderingPipeline
         return $globalContext;
     }
 
-    private function renderBodyContent(Node $root, ?Node $bodyNode, GlobalContext $globalContext): string
+    private function renderBodyContent(Node $root, Node $bodyNode, GlobalContext $globalContext): string
     {
-        $bodyContent = '';
         $rawBeforeDoctype = '';
 
         foreach ($root->children as $child) {
@@ -153,16 +157,14 @@ final class RenderingPipeline
             }
         }
 
-        if ($bodyNode !== null) {
-            // Handle raw elements at file-start position
-            foreach ($bodyNode->children as $child) {
-                if ($child->tagName === 'mj-raw' && ($child->attributes['position'] ?? '') === 'file-start') {
-                    $rawBeforeDoctype .= trim($child->content);
-                }
+        // Handle raw elements at file-start position
+        foreach ($bodyNode->children as $child) {
+            if ($child->tagName === 'mj-raw' && ($child->attributes['position'] ?? '') === 'file-start') {
+                $rawBeforeDoctype .= trim($child->content);
             }
-
-            $bodyContent = $this->renderBody($bodyNode, $globalContext);
         }
+
+        $bodyContent = $this->renderBody($bodyNode, $globalContext);
 
         $globalContext->setBeforeDoctype($rawBeforeDoctype);
 

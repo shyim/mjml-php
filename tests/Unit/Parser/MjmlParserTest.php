@@ -841,6 +841,20 @@ final class MjmlParserTest extends TestCase
         }
     }
 
+    public function testRenderThrowsWithoutBodyInEveryValidationLevel(): void
+    {
+        foreach (['', '<mjml></mjml>', '<mjml><mj-head><mj-title>x</mj-title></mj-head></mjml>'] as $mjml) {
+            foreach (ValidationLevel::cases() as $level) {
+                try {
+                    Mjml::render($mjml, new MjmlOptions(validationLevel: $level));
+                    self::fail("Expected a ParseException for '{$mjml}' with validation level {$level->value}.");
+                } catch (ParseException $exception) {
+                    self::assertSame('Malformed MJML: no <mj-body> found inside the root element.', $exception->getMessage());
+                }
+            }
+        }
+    }
+
     public function testDeeplyNestedSectionsDoNotCrash(): void
     {
         // 50 nested wrappers — well below libxml limits but still non-trivial
