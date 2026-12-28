@@ -72,7 +72,7 @@ final class NativeCssInliner
         if ($root === null) {
             throw new \RuntimeException('Failed to get HTML from empty document.');
         }
-        $serialized = $document->saveHTML($root);
+        $serialized = HtmlDocumentSerializer::serialize($document, $root);
         if ($serialized === false) {
             throw new \RuntimeException('Failed to get HTML from document.');
         }

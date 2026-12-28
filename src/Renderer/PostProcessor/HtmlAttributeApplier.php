@@ -85,7 +85,7 @@ final class HtmlAttributeApplier
         }
 
         // Extract the body content back
-        $result = $doc->saveHTML();
+        $result = HtmlDocumentSerializer::serialize($doc);
 
         if ($result === false) {
             return $html;

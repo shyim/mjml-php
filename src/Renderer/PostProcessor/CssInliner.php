@@ -71,11 +71,9 @@ final class CssInliner
         $result = NativeCssInliner::convert($protected, $rulesCss, $originalStyleOrder, $declarationCache);
         $result = InlineStyleProcessor::apply($result, $rulesCss, $options, $originalStyleOrder, $declarationCache);
 
-        // Restore. No stashed payload contains another payload's token, so the
-        // order the placeholders are replaced in does not matter.
-        foreach ($placeholders as $token => $original) {
-            $result = str_replace($token, $original, $result);
-        }
+        // Restore. No stashed payload contains another payload's token, so a
+        // single pass of strtr() is enough and stays linear for large emails.
+        $result = strtr($result, $placeholders);
 
         if ($removeStyleTags) {
             // Conditional comments may contain their own <style> (e.g. the
@@ -102,11 +100,7 @@ final class CssInliner
                 $protectedResult,
             ) ?? $protectedResult;
 
-            foreach ($conditionalPlaceholders as $token => $original) {
-                $protectedResult = str_replace($token, $original, $protectedResult);
-            }
-
-            $result = $protectedResult;
+            $result = strtr($protectedResult, $conditionalPlaceholders);
         }
 
         return $result;
