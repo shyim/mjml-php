@@ -14,10 +14,12 @@ final readonly class MjmlResult
 {
     /**
      * @param list<ValidationError> $errors Validation errors collected in Soft mode (empty in Strict/Skip)
+     * @param list<string> $warnings Problems that did not stop the rendering, such as replaced links and unknown options
      */
     public function __construct(
         public string $html,
         public Node $ast,
         public array $errors = [],
+        public array $warnings = [],
     ) {}
 }

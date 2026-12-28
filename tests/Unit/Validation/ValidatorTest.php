@@ -260,6 +260,18 @@ MJML;
             new MjmlOptions(ignoreIncludes: false, filePath: $fixtureDir),
         );
     }
+
+    public function testIntegersOnlyNeedADigitLikeInMjml(): void
+    {
+        $table = '<mjml><mj-body><mj-section><mj-column><mj-table cellpadding="%s"><tr><td>x</td></tr></mj-table></mj-column></mj-section></mj-body></mjml>';
+
+        foreach (['10px', '1.5', '-1'] as $value) {
+            self::assertSame([], \MjmlPHP\Mjml::render(sprintf($table, $value))->errors);
+        }
+
+        $this->expectException(\MjmlPHP\Validation\ValidationException::class);
+        \MjmlPHP\Mjml::render(sprintf($table, 'wide'));
+    }
 }
 
 final class CustomValidationComponent implements ComponentInterface

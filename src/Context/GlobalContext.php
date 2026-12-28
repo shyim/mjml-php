@@ -64,7 +64,37 @@ final class GlobalContext
     /** @var list<callable> Component head style callables */
     private array $componentsHeadStyle = [];
 
+    /** @var list<string> URL schemes allowed in links and images besides the built-in ones */
+    private array $allowedUrlSchemes = [];
+
+    /** @var array<string, true> */
+    private array $warnings = [];
+
     // ── Scalar setters ───────────────────────────────────────────────
+
+    /** @param list<string> $schemes */
+    public function setAllowedUrlSchemes(array $schemes): void
+    {
+        $this->allowedUrlSchemes = array_map(static fn(string $scheme): string => strtolower(rtrim($scheme, ':/')), $schemes);
+    }
+
+    /** @return list<string> */
+    public function getAllowedUrlSchemes(): array
+    {
+        return $this->allowedUrlSchemes;
+    }
+
+    /** Report a problem that does not stop the rendering. It ends up in MjmlResult::$warnings. */
+    public function addWarning(string $message): void
+    {
+        $this->warnings[$message] = true;
+    }
+
+    /** @return list<string> */
+    public function getWarnings(): array
+    {
+        return array_keys($this->warnings);
+    }
 
     public function setTitle(string $title): void
     {

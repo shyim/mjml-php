@@ -59,6 +59,29 @@ echo $result->html;
 from the root `<mjml>` element. Root attributes take precedence over the
 options here as well.
 
+### Inlining and Minifying
+
+`juiceOptions` and `minifyOptions` take the options that MJML passes to juice
+and htmlnano:
+
+```php
+$result = Mjml::render($mjml, new MjmlOptions(
+    minify: true,
+    minifyOptions: ['removeComments' => true, 'mergeStyles' => true],
+    juiceOptions: ['inlinePseudoElements' => true],
+));
+```
+
+- `juiceOptions` applies when the template has an `<mj-style inline="inline">`. Supported keys: `applyStyleTags`, `removeStyleTags`, `inlinePseudoElements`, `insertPreservedExtraCss`, `preserveMediaQueries`, `preserveFontFaces`, `preserveKeyFrames`, `preservePseudos`, `preserveImportant`, `resolveCSSVariables`, `applyWidthAttributes`, `applyHeightAttributes`, `applyAttributesTableElements`.
+- `minifyOptions` supports `collapseWhitespace`, `minifyCss`, `removeEmptyAttributes`, `removeComments`, `removeAttributeQuotes`, `removeRedundantAttributes`, `mergeStyles`, `minifyConditionalComments`, `sortAttributesWithLists`, `normalizeAttributeValues`, `collapseAttributeWhitespace`, `collapseBooleanAttributes`, `deduplicateAttributeValues` and `minifyAttributes`.
+- `juicePreserveTags` keeps code of a template language away from the inliner, as `['name' => ['start' => '<#', 'end' => '#>']]`. The values are regular expressions without delimiters. PHP tags, `<% %>`, `{% %}` and the `templateSyntax` delimiters are always kept.
+
+### Warnings
+
+Problems that do not stop the rendering are listed in `$result->warnings`, for
+example a link that was replaced because of its URL scheme, or an unsupported
+key in `minifyOptions`.
+
 ## Extending
 
 ### Custom Components
@@ -202,7 +225,32 @@ Useful options:
 ```bash
 vendor/bin/mjml-php email.mjml --validation-level=skip
 vendor/bin/mjml-php email.mjml --process-includes --include-path=partials
+vendor/bin/mjml-php emails/*.mjml -o build/          # one HTML file per template
+vendor/bin/mjml-php emails/*.mjml -o build/ --watch  # render again on changes
+vendor/bin/mjml-php emails/*.mjml --validate         # only check, for example in CI
 ```
+
+Every render option can be set with `--config.<name>`, using JSON for arrays:
+
+```bash
+vendor/bin/mjml-php email.mjml --minify --config.minifyOptions '{"removeComments": true}'
+```
+
+A `.mjmlconfig` file in the current directory sets defaults. `packages` lists
+custom component classes that Composer can load:
+
+```json
+{
+    "packages": ["App\\Mail\\Badge"],
+    "options": {
+        "minify": true,
+        "allowedUrlSchemes": ["whatsapp"]
+    }
+}
+```
+
+Unlike in the JS CLI, `options` applies without an extra flag, and `packages`
+cannot load JavaScript components. Use `--no-mjmlconfig` to ignore the file.
 
 Unlike the JS `mjml` CLI, the PHP CLI does not beautify by default; pass
 `--beautify` to format the output.
@@ -290,7 +338,7 @@ try {
 } catch (ValidationException $e) {
     // Markup-level validation failures
 } catch (ParseException $e) {
-    // Malformed markup, missing mj-body, circular includes, etc.
+    // Missing mj-body, circular includes, etc.
 } catch (MjmlException $e) {
     // Any other library failure
 }
@@ -304,10 +352,10 @@ try {
 
 Defensive measures the renderer already applies:
 
-- URL attributes (`href`, `src`, `background`, `action`, `formaction`, `poster`) pass through a scheme allowlist. `javascript:`, `vbscript:`, `file:`, and similar are rewritten to `#`. Only `http`, `https`, `mailto`, `tel`, `sms`, `ftp`, `cid`, anchor fragments, protocol-relative URLs, and relative paths pass through. `data:image/*` is allowed for inline images.
+- URL attributes (`href`, `src`, `background`, `action`, `formaction`, `poster`) pass through a scheme allowlist. `javascript:`, `vbscript:`, `file:`, and similar are rewritten to `#`. Only `http`, `https`, `mailto`, `tel`, `sms`, `ftp`, `cid`, anchor fragments, protocol-relative URLs, and relative paths pass through. `data:image/*` is allowed for inline images. To allow more, such as `whatsapp:` or the scheme of an app, pass `allowedUrlSchemes: ['whatsapp', 'myapp']`. Replaced URLs are reported in `$result->warnings`.
 - `mj-font` URLs that are not `http`/`https`/protocol-relative are dropped instead of being emitted into `<link>` / `@import`.
 - `mj-include` is **disabled by default** (unlike the JS MJML CLI). When enabled (`ignoreIncludes: false`), included paths are jailed under the current file's directory plus any explicit `includePath` roots, with `realpath` resolution, null-byte / URL-encoded-traversal rejection, and circular-include detection.
-- libxml is invoked with `LIBXML_NONET` (no network access). Under PHP 8 / libxml ≥ 2.9, external entities are not resolved by default, so this parser is not vulnerable to XXE.
+- MJML is not read with an XML parser, so XXE does not apply. libxml only parses the rendered HTML, to match selectors, and is invoked with `LIBXML_NONET` (no network access).
 
 If you must interpolate user data into MJML, escape it yourself before passing it to the renderer (`htmlspecialchars` for text content; URL-encode parameters you put into `href` query strings).
 
@@ -321,6 +369,9 @@ Known differences from JS MJML 5.4.1:
 - **`language` and `dir` options.** Supported as PHP-specific `MjmlOptions` (see With Options above); JS MJML 5.4.1 only reads them from root `<mjml>` attributes. Root attributes override these options.
 - **Minified output with `collapseWhitespace: false`.** Default minified output matches MJML 5.4.1 byte-for-byte. If whitespace collapsing is explicitly disabled, PHP's compact component markup differs from the JS templates' newlines/indentation. Random identifiers (carousel, hamburger menu) are generated per render in both implementations and therefore differ between runs.
 - **`mj-hero` fluid-height without `background-width`.** PHP derives the aspect ratio from the container width; JS MJML 5.4.1 emits `NaN%` in this malformed case.
+- **`minifyConditionalComments`.** PHP minifies the code for Outlook without adding or removing tags. MJML's minifier closes tables that a later comment is meant to close, which breaks the layout in Outlook.
+- **`mergeStyles`.** PHP leaves style tags with an `@import` alone, because browsers ignore an import after other rules.
+- **CSS counters.** `inlinePseudoElements` does not support `counter()`.
 - **`mj-include` default.** Disabled by default, unlike the JS CLI (see Security).
 
 ## Limitations

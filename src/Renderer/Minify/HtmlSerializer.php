@@ -17,8 +17,9 @@ final class HtmlSerializer
 
     /**
      * @param list<mixed> $nodes
+     * @param bool $quoteAttributes Whether to quote attribute values that don't need it
      */
-    public static function serialize(array $nodes): string
+    public static function serialize(array $nodes, bool $quoteAttributes = true): string
     {
         $output = '';
 
@@ -33,20 +34,31 @@ final class HtmlSerializer
             }
 
             $tag = $node['tag'];
-            $output .= '<' . $tag;
+            $output .= '<' . $tag . self::attributes($node['attrs'], $quoteAttributes) . '>'
+                . self::serialize($node['children'], $quoteAttributes);
 
-            foreach ($node['attrs'] as $name => $value) {
-                if ($value === true) {
-                    $output .= ' ' . $name;
-                } elseif (is_string($value)) {
-                    $output .= ' ' . $name . '="' . str_replace('"', '&quot;', $value) . '"';
-                }
+            if (!in_array(strtolower($tag), self::SINGLE_TAGS, true)) {
+                $output .= '</' . $tag . '>';
             }
+        }
 
-            if (in_array(strtolower($tag), self::SINGLE_TAGS, true)) {
-                $output .= '>' . self::serialize($node['children']);
-            } else {
-                $output .= '>' . self::serialize($node['children']) . '</' . $tag . '>';
+        return $output;
+    }
+
+    /**
+     * @param array<string, string|bool> $attributes
+     */
+    public static function attributes(array $attributes, bool $quote = true): string
+    {
+        $output = '';
+
+        foreach ($attributes as $name => $value) {
+            if ($value === true || ($value === '' && !$quote)) {
+                $output .= ' ' . $name;
+            } elseif (is_string($value)) {
+                $output .= ' ' . $name . '=' . ($quote || preg_match('/[\t\n\f\r "\'`=<>]/', $value) === 1
+                    ? '"' . str_replace('"', '&quot;', $value) . '"'
+                    : $value);
             }
         }
 
