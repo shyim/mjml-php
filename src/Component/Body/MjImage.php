@@ -170,7 +170,7 @@ final class MjImage extends BodyComponent
         // Register head style for fluid-on-mobile support
         $this->globalContext->addHeadStyle('mj-image', fn(string $breakpoint) => $this->getHeadStyle());
 
-        $fluidOnMobile = $this->getAttribute('fluid-on-mobile') !== null;
+        $fluidOnMobile = !\in_array($this->getAttribute('fluid-on-mobile'), [null, '', 'false'], true);
 
         return '<table' . $this->htmlAttributes([
             'border' => '0',

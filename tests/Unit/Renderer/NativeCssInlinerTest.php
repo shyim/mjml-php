@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MjmlPHP\Tests\Unit\Renderer;
 
 use MjmlPHP\Renderer\PostProcessor\NativeCssInliner;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class NativeCssInlinerTest extends TestCase
@@ -24,11 +25,11 @@ final class NativeCssInlinerTest extends TestCase
         self::assertSame('color: blue;', $this->style(NativeCssInliner::convert($html, '#x{color:blue}.a.b.c.d.e.f.g.h.i.j.k{color:red}')));
     }
 
-    public function testInlineValuesWinEvenAgainstImportantRulesAndKeepDuplicatePosition(): void
+    public function testInlineValuesWinAgainstNormalRulesAndKeepDuplicatePosition(): void
     {
         $html = '<html><body><div id="x" class="x" style="color:blue;padding:1px;color:green;Color:orange">Hi</div></body></html>';
 
-        self::assertSame('width: 20px; color: green; padding: 1px; Color: orange;', $this->style(NativeCssInliner::convert($html, '.x{color:red!important;width:20px}')));
+        self::assertSame('width: 20px; color: green; padding: 1px; Color: orange;', $this->style(NativeCssInliner::convert($html, '.x{color:red;width:20px}')));
     }
 
     public function testEqualSpecificityImportantRulesKeepTheLaterValue(): void
@@ -99,5 +100,21 @@ final class NativeCssInlinerTest extends TestCase
         $document->loadHTML($html);
 
         return $document->getElementById('x')?->getAttribute('style') ?? '';
+    }
+
+    #[DataProvider('importantRules')]
+    public function testImportantRulesOnlyLoseToImportantInlineValues(string $inline, string $expected): void
+    {
+        $html = '<html><body><div id="x" class="x" style="' . $inline . '">Hi</div></body></html>';
+
+        self::assertSame($expected, $this->style(NativeCssInliner::convert($html, '.x{color:red !important}')));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function importantRules(): iterable
+    {
+        yield 'normal inline value' => ['color:blue;padding:1px', 'color: red !important; padding: 1px;'];
+        yield 'important inline value' => ['color:blue !important;padding:1px', 'color: blue !important; padding: 1px;'];
+        yield 'important inline value followed by a normal one' => ['color:blue !important;color:green', 'color: blue !important;'];
     }
 }

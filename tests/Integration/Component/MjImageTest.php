@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MjmlPHP\Tests\Integration\Component;
 
 use MjmlPHP\Tests\Integration\AbstractIntegrationTest;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class MjImageTest extends AbstractIntegrationTest
 {
@@ -115,5 +116,21 @@ final class MjImageTest extends AbstractIntegrationTest
         self::assertStringContainsString('alt="The &quot;Acme&quot; logo"', $html);
         self::assertSame('The "Acme" logo', $this->extractAttribute($html, 'img', 'alt'));
         self::assertNull($this->extractAttribute($html, 'img', 'acme&quot;'));
+    }
+
+    #[DataProvider('fluidOnMobileValues')]
+    public function testFluidOnMobileFollowsItsValue(string $value, int $expected): void
+    {
+        $html = $this->renderMjml('<mjml><mj-body><mj-section><mj-column><mj-image src="a.png" fluid-on-mobile="' . $value . '" /></mj-column></mj-section></mj-body></mjml>');
+
+        self::assertSame($expected, substr_count($html, 'class="mj-full-width-mobile"'));
+    }
+
+    /** @return iterable<string, array{string, int}> */
+    public static function fluidOnMobileValues(): iterable
+    {
+        yield 'true' => ['true', 2];
+        yield 'false' => ['false', 0];
+        yield 'empty' => ['', 0];
     }
 }

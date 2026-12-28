@@ -105,4 +105,17 @@ final class HtmlAttributesTest extends AbstractIntegrationTest
         );
         self::assertNotSame([], $this->collectAttributeValues($html, 'td:first-child', 'data-first'));
     }
+
+    public function testEntitiesInValuesAreNotEscapedTwice(): void
+    {
+        $html = $this->renderMjml('<mjml><mj-head><mj-html-attributes><mj-selector path=".b a">'
+            . '<mj-html-attribute name="href">https://example.com/?a=1&amp;b=2</mj-html-attribute>'
+            . '<mj-html-attribute name="title">Fish &amp; &lt;chips&gt; &amp;lt;</mj-html-attribute>'
+            . '</mj-selector></mj-html-attributes></mj-head><mj-body><mj-section><mj-column>'
+            . '<mj-button css-class="b" href="u">x</mj-button></mj-column></mj-section></mj-body></mjml>');
+
+        self::assertStringContainsString('href="https://example.com/?a=1&amp;b=2"', $html);
+        self::assertStringNotContainsString('&amp;amp;', $html);
+        self::assertSame('Fish & <chips> &lt;', $this->extractAttribute($html, '.b a', 'title'));
+    }
 }

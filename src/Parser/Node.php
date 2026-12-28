@@ -18,6 +18,7 @@ final class Node
      * @param array<string, string> $attributes
      * @param list<Node> $children
      * @param list<array{type: string, params: array<string, string>}> $errors Parser-level errors (e.g. failed mj-include)
+     * @param array<string, string> $inheritedAttributes @internal Values passed down by the parent component; they rank below mj-attributes and mj-class
      */
     public function __construct(
         public readonly string $tagName,
@@ -29,6 +30,7 @@ final class Node
         public ?Node $parent = null,
         public array $errors = [],
         public readonly bool $isComment = false,
+        public readonly array $inheritedAttributes = [],
     ) {}
 
     /**
@@ -45,6 +47,7 @@ final class Node
             file: $this->file,
             errors: $this->errors,
             isComment: $this->isComment,
+            inheritedAttributes: $this->inheritedAttributes,
         );
 
         foreach ($this->children as $child) {
