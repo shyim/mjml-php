@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Context;
 
+/**
+ * Immutable layout information a component receives from its parent.
+ *
+ * Use named arguments when constructing one.
+ *
+ * @api
+ */
 final class RenderContext
 {
     public function __construct(

@@ -10,6 +10,11 @@ use MjmlPHP\Helper\UrlSanitizer;
 use MjmlPHP\Helper\WidthParser;
 use MjmlPHP\Parser\Node;
 
+/**
+ * Base class for components that render HTML inside mj-body.
+ *
+ * @api
+ */
 abstract class BodyComponent extends AbstractComponent
 {
     /**

@@ -15,12 +15,16 @@ use MjmlPHP\MjmlOptions;
 use MjmlPHP\MjmlResult;
 use MjmlPHP\Parser\MjmlParser;
 use MjmlPHP\Parser\Node;
+use MjmlPHP\Validation\Rule\ValidationRuleInterface;
 use MjmlPHP\Validation\ValidationError;
 use MjmlPHP\Validation\ValidationException;
 use MjmlPHP\Validation\ValidationLevel;
 use MjmlPHP\Validation\Validator;
 use MjmlPHP\Hook\PipelineHooks;
 
+/**
+ * @internal
+ */
 final class RenderingPipeline
 {
     public function __construct(
@@ -29,6 +33,8 @@ final class RenderingPipeline
         private readonly ?NodeCacheInterface $cache = null,
         /** @var list<PipelineHooks> */
         private readonly array $hooks = [],
+        /** @var list<ValidationRuleInterface> */
+        private readonly array $validationRules = [],
     ) {}
 
     /**
@@ -112,7 +118,7 @@ final class RenderingPipeline
             return [];
         }
 
-        $validationErrors = (new Validator($this->registry))->validate($root);
+        $validationErrors = (new Validator($this->registry, $this->validationRules))->validate($root);
         if ($validationErrors !== [] && $this->options->validationLevel === ValidationLevel::Strict) {
             throw new ValidationException($validationErrors);
         }

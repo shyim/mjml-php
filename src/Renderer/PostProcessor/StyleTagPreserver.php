@@ -6,6 +6,9 @@ namespace MjmlPHP\Renderer\PostProcessor;
 
 use MjmlPHP\Helper\CssRuleParser;
 
+/**
+ * @internal
+ */
 final class StyleTagPreserver
 {
     public static function preserve(string $css): string

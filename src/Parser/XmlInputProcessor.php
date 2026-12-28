@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Parser;
 
+/**
+ * @internal
+ */
 final class XmlInputProcessor
 {
     /** Placeholder used to keep entity references literal across DOMDocument::loadXML. */

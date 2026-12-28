@@ -7,6 +7,9 @@ namespace MjmlPHP\Component\Body;
 use MjmlPHP\Component\BodyComponent;
 use MjmlPHP\Helper\WidthParser;
 
+/**
+ * @internal
+ */
 final class MjDivider extends BodyComponent
 {
     public static function getComponentName(): string

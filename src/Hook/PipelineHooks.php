@@ -12,6 +12,8 @@ use MjmlPHP\Parser\Node;
  *
  * Implement this interface and register with Mjml to intercept
  * key points in the render lifecycle.
+ *
+ * @api
  */
 interface PipelineHooks
 {

@@ -6,6 +6,11 @@ namespace MjmlPHP;
 
 use MjmlPHP\Validation\ValidationLevel;
 
+/**
+ * Render options. Pass them as named arguments: their order may change.
+ *
+ * @api
+ */
 final readonly class MjmlOptions
 {
     /**

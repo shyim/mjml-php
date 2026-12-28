@@ -11,6 +11,9 @@ use MjmlPHP\Context\RenderContext;
 use MjmlPHP\Layout\ColumnLayout;
 use MjmlPHP\Parser\Node;
 
+/**
+ * @internal
+ */
 final class MjColumn extends BodyComponent
 {
     private readonly ColumnLayout $layout;

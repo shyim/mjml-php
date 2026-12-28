@@ -6,6 +6,9 @@ namespace MjmlPHP\Component\Head;
 
 use MjmlPHP\Component\HeadComponent;
 
+/**
+ * @internal
+ */
 final class MjHeadHtmlAttributes extends HeadComponent
 {
     public static function getComponentName(): string

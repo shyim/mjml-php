@@ -8,6 +8,8 @@ namespace MjmlPHP\Renderer;
  * HTML beautifier approximating MJML's `js-beautify` output (2-space indent,
  * block elements on their own lines, verbatim conditional comments / style /
  * pre / textarea content).
+ *
+ * @internal
  */
 final class HtmlFormatter
 {

@@ -10,6 +10,8 @@ use MjmlPHP\Validation\ValidationError;
 
 /**
  * Checks that all attributes on a component are in its allowedAttributes().
+ *
+ * @internal
  */
 final class ValidAttributesRule implements ValidationRuleInterface
 {

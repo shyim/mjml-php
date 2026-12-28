@@ -10,6 +10,8 @@ use MjmlPHP\Validation\ValidationError;
 
 /**
  * Checks that every tag is either registered in the registry or is a known meta-tag.
+ *
+ * @internal
  */
 final class ValidTagRule implements ValidationRuleInterface
 {

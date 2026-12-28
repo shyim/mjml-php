@@ -6,6 +6,9 @@ namespace MjmlPHP\Validation;
 
 use MjmlPHP\MjmlException;
 
+/**
+ * @api
+ */
 final class ValidationException extends MjmlException
 {
     /**

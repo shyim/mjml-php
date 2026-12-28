@@ -6,6 +6,9 @@ namespace MjmlPHP\Parser;
 
 use MjmlPHP\MjmlOptions;
 
+/**
+ * @internal
+ */
 final class IncludeResolver
 {
     /** @var list<string> */

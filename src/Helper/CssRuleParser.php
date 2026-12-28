@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Helper;
 
+/**
+ * @internal
+ */
 final class CssRuleParser
 {
     /**

@@ -6,4 +6,7 @@ namespace MjmlPHP\Parser;
 
 use MjmlPHP\MjmlException;
 
+/**
+ * @api
+ */
 final class ParseException extends MjmlException {}

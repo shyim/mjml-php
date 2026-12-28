@@ -8,6 +8,9 @@ use MjmlPHP\Component\BodyComponent;
 use MjmlPHP\Renderer\ContentMarkers;
 use MjmlPHP\Helper\WidthParser;
 
+/**
+ * @internal
+ */
 final class MjTable extends BodyComponent
 {
     public static function getComponentName(): string

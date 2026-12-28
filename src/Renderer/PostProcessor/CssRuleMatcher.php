@@ -7,6 +7,9 @@ namespace MjmlPHP\Renderer\PostProcessor;
 use MjmlPHP\Helper\CssRuleParser;
 use Symfony\Component\CssSelector\CssSelectorConverter;
 
+/**
+ * @internal
+ */
 final class CssRuleMatcher
 {
     private readonly \DOMXPath $xpath;

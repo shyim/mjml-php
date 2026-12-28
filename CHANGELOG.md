@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `AbstractComponent::dependencies()` and `Mjml::registerDependencies()` to allow custom components inside other tags, so they pass strict validation
+- `Mjml::addValidationRule()` for custom validation rules
+- `AbstractPipelineHooks`, a no-op base class for hooks that only need some stages
+- `@api` / `@internal` markers on every class; `Node` is now public API because hooks, components, rules, and caches receive it
 - Optional parse cache via `NodeCacheInterface` with bundled `ArrayCache` (PSR-6/PSR-16 adapters can wrap it)
 - Extensibility hooks in `RenderingPipeline`
 - `--minify`, `--beautify`, `--no-comments` CLI flags
@@ -19,6 +23,7 @@ All notable changes to this project will be documented in this file.
 - Exact minified snapshot references (`.min.html`) and CI drift checks against `mjml@5.4.1`
 
 ### Changed
+- `Mjml::registerComponent()` now throws an `InvalidArgumentException` for classes that extend neither `BodyComponent` nor `HeadComponent`; these could never render
 - Renamed `MjmlResult::$json` to `$ast` for clarity
 - Renamed `AttributeFormatter` to `AttributeMerger` (reflects actual purpose)
 - `GlobalContext` now uses private properties with setters

@@ -10,6 +10,8 @@ use MjmlPHP\Validation\ValidationError;
 
 /**
  * Checks that children of each component are allowed according to the dependency map.
+ *
+ * @internal
  */
 final class ValidChildrenRule implements ValidationRuleInterface
 {

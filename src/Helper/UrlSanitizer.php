@@ -13,6 +13,8 @@ namespace MjmlPHP\Helper;
  * helper neutralizes the most common drive-by XSS sinks (javascript:, vbscript:,
  * the dangerous form of data: URIs) without changing the appearance of any
  * legitimate http(s)/mailto/tel/anchor links.
+ *
+ * @internal
  */
 final class UrlSanitizer
 {

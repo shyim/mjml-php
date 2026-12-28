@@ -4,6 +4,14 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Component;
 
+/**
+ * Static description of an MJML component.
+ *
+ * Do not implement this directly: the renderer only accepts components that
+ * extend BodyComponent or HeadComponent.
+ *
+ * @api
+ */
 interface ComponentInterface
 {
     /**

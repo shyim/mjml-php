@@ -6,6 +6,9 @@ namespace MjmlPHP\Helper;
 
 use MjmlPHP\Parser\Node;
 
+/**
+ * @internal
+ */
 final class JsonToXml
 {
     public static function convert(Node $node): string

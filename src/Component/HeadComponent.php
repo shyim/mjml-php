@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Component;
 
+/**
+ * Base class for components used inside mj-head.
+ *
+ * @api
+ */
 abstract class HeadComponent extends AbstractComponent
 {
     /**

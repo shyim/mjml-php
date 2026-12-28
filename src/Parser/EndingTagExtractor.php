@@ -6,6 +6,9 @@ namespace MjmlPHP\Parser;
 
 use MjmlPHP\Component\ComponentRegistry;
 
+/**
+ * @internal
+ */
 final class EndingTagExtractor
 {
     // Embedded HTML must be protected before XML parsing, with same-name nesting respected.

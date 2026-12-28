@@ -6,6 +6,9 @@ namespace MjmlPHP\Renderer;
 
 use MjmlPHP\Context\GlobalContext;
 
+/**
+ * @internal
+ */
 final class HeadStyleBuilder
 {
     public function buildMediaQueriesTags(GlobalContext $context, bool $printerSupport = false): string
