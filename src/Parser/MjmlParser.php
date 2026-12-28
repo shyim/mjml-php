@@ -7,6 +7,9 @@ namespace MjmlPHP\Parser;
 use MjmlPHP\Component\ComponentRegistry;
 use MjmlPHP\MjmlOptions;
 
+/**
+ * @internal
+ */
 final class MjmlParser
 {
     /** @var list<string> Stack for circular include detection */

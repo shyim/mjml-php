@@ -7,6 +7,9 @@ namespace MjmlPHP\Component\Body;
 use MjmlPHP\Component\BodyComponent;
 use MjmlPHP\Context\RenderContext;
 
+/**
+ * @internal
+ */
 final class MjWrapper extends MjSection
 {
     public static function getComponentName(): string

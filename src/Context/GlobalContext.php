@@ -11,6 +11,8 @@ namespace MjmlPHP\Context;
  * Scalar properties are private with setters that prevent accidental
  * overwrites. Collection properties (arrays) are exposed through dedicated
  * add/get methods so the append-only nature is explicit.
+ *
+ * @api
  */
 final class GlobalContext
 {
@@ -212,10 +214,22 @@ final class GlobalContext
     {
         $this->mediaQueries[$className] = $rule;
     }
+
+    /**
+     * Add component CSS to the head, once per name however often the component is used.
+     *
+     * @param callable(string): string $styleFunc Receives the breakpoint, returns CSS
+     */
     public function addHeadStyle(string $name, callable $styleFunc): void
     {
         $this->headStyle[$name] = $styleFunc;
     }
+
+    /**
+     * Add component CSS to the head for every call, e.g. for CSS that contains a per-instance id.
+     *
+     * @param callable(string): string $styleFunc Receives the breakpoint, returns CSS
+     */
     public function addComponentHeadStyle(callable $styleFunc): void
     {
         $this->componentsHeadStyle[] = $styleFunc;

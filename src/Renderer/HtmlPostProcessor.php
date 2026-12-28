@@ -11,6 +11,9 @@ use MjmlPHP\Renderer\PostProcessor\CssInliner;
 use MjmlPHP\Renderer\PostProcessor\HtmlAttributeApplier;
 use MjmlPHP\Renderer\PostProcessor\OutlookConditionalMerger;
 
+/**
+ * @internal
+ */
 final class HtmlPostProcessor
 {
     public function __construct(private readonly MjmlOptions $options) {}

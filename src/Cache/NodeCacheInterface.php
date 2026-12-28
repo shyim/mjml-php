@@ -11,6 +11,8 @@ use MjmlPHP\Parser\Node;
  *
  * Implementations can wrap PSR-6, PSR-16, or any other cache backend.
  * The bundled ArrayCache is sufficient for in-process deduplication.
+ *
+ * @api
  */
 interface NodeCacheInterface
 {

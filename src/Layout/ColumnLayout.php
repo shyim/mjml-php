@@ -7,6 +7,9 @@ namespace MjmlPHP\Layout;
 use MjmlPHP\Context\RenderContext;
 use MjmlPHP\Helper\WidthParser;
 
+/**
+ * @internal
+ */
 final readonly class ColumnLayout
 {
     /** @param array<string, string|null> $attributes */

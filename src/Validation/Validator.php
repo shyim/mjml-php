@@ -13,6 +13,9 @@ use MjmlPHP\Validation\Rule\ValidTagRule;
 use MjmlPHP\Validation\Rule\ValidationRuleInterface;
 use MjmlPHP\Validation\Rule\ValidTypesRule;
 
+/**
+ * @internal
+ */
 final class Validator
 {
     private const SKIP_ELEMENTS = ['mjml'];
@@ -21,18 +24,19 @@ final class Validator
     private readonly array $rules;
 
     /**
-     * @param list<ValidationRuleInterface>|null $rules Custom rules, or null for defaults
+     * @param list<ValidationRuleInterface> $additionalRules Rules to run after the built-in ones
      */
     public function __construct(
         private readonly ComponentRegistry $registry,
-        ?array $rules = null,
+        array $additionalRules = [],
     ) {
-        $this->rules = $rules ?? [
+        $this->rules = [
             new ValidTagRule(),
             new ValidAttributesRule(),
             new ValidChildrenRule(),
             new ValidTypesRule(),
             new ErrorAttrRule(),
+            ...$additionalRules,
         ];
     }
 

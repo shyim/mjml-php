@@ -4,6 +4,14 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Component;
 
+/**
+ * Lookup of registered components and their nesting rules.
+ *
+ * Components and validation rules may read from it. Register components
+ * through Mjml, not through the internal mutators here.
+ *
+ * @api
+ */
 final class ComponentRegistry
 {
     /** @var array<string, class-string<ComponentInterface>> */
@@ -14,6 +22,8 @@ final class ComponentRegistry
 
     /**
      * Register a component class.
+     *
+     * @internal Use Mjml::registerComponent()
      *
      * @param class-string<ComponentInterface> $componentClass
      */
@@ -70,11 +80,32 @@ final class ComponentRegistry
     /**
      * Set parent-child dependency rules.
      *
+     * @internal
+     *
      * @param array<string, list<string>> $dependencies
      */
     public function setDependencies(array $dependencies): self
     {
         $this->dependencies = $dependencies;
+
+        return $this;
+    }
+
+    /**
+     * Merge parent-child dependency rules into the existing ones.
+     *
+     * @internal Use Mjml::registerDependencies()
+     *
+     * @param array<string, list<string>> $dependencies
+     */
+    public function addDependencies(array $dependencies): self
+    {
+        foreach ($dependencies as $parentTag => $childTags) {
+            $this->dependencies[$parentTag] = array_values(array_unique([
+                ...$this->dependencies[$parentTag] ?? [],
+                ...$childTags,
+            ]));
+        }
 
         return $this;
     }
@@ -101,6 +132,8 @@ final class ComponentRegistry
 
     /**
      * Create a registry with all default MJML components.
+     *
+     * @internal
      */
     public static function withDefaults(): self
     {

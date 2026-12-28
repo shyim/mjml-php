@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace MjmlPHP\Parser;
 
 /**
- * Internal AST node used by the parser and renderer.
+ * A parsed MJML element.
  *
- * @internal Exposed through MjmlResult::$ast for debugging only; the shape
- *           is not part of the public API and may change without notice.
+ * Passed to components, pipeline hooks, validation rules and caches, and
+ * returned as MjmlResult::$ast. Use named arguments when constructing one.
+ *
+ * @api
  */
 final class Node
 {

@@ -6,6 +6,9 @@ namespace MjmlPHP\Component\Body;
 
 use MjmlPHP\Component\BodyComponent;
 
+/**
+ * @internal
+ */
 final class MjAccordionElement extends BodyComponent
 {
     public static function getComponentName(): string

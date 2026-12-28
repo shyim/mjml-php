@@ -10,6 +10,8 @@ use MjmlPHP\RenderException;
  * Protect template syntax tokens (e.g. `{{ variable }}`, `[[ prop ]]`) while
  * minifying or beautifying CSS, matching MJML's `templateSyntax` /
  * `sanitizeStyles` / `allowMixedSyntax` options.
+ *
+ * @internal
  */
 final class TemplateSyntax
 {

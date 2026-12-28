@@ -11,6 +11,8 @@ use MjmlPHP\Parser\Node;
  *
  * Useful for request-scoped deduplication (e.g., rendering the same
  * template multiple times in the same process).
+ *
+ * @api
  */
 final class ArrayCache implements NodeCacheInterface
 {
@@ -74,6 +76,8 @@ final class ArrayCache implements NodeCacheInterface
 
     /**
      * Generate a cache key from an MJML string.
+     *
+     * @internal
      */
     public static function hashKey(string $mjml): string
     {

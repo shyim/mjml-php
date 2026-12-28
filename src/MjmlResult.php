@@ -7,6 +7,9 @@ namespace MjmlPHP;
 use MjmlPHP\Parser\Node;
 use MjmlPHP\Validation\ValidationError;
 
+/**
+ * @api
+ */
 final readonly class MjmlResult
 {
     /**

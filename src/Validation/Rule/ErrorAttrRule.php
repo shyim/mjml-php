@@ -13,6 +13,8 @@ use MjmlPHP\Validation\ValidationError;
  *
  * Denied includes (path traversal, absolute paths, ...) remain non-error comments
  * and carry no node errors, matching MJML 5.4.1.
+ *
+ * @internal
  */
 final class ErrorAttrRule implements ValidationRuleInterface
 {

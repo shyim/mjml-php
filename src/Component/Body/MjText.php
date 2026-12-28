@@ -7,6 +7,9 @@ namespace MjmlPHP\Component\Body;
 use MjmlPHP\Component\BodyComponent;
 use MjmlPHP\Renderer\ContentMarkers;
 
+/**
+ * @internal
+ */
 final class MjText extends BodyComponent
 {
     public static function getComponentName(): string

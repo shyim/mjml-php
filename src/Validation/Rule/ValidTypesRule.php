@@ -10,6 +10,8 @@ use MjmlPHP\Validation\ValidationError;
 
 /**
  * Validates that attribute values match their declared types (color, unit, enum, etc.).
+ *
+ * @internal
  */
 final class ValidTypesRule implements ValidationRuleInterface
 {

@@ -7,6 +7,8 @@ namespace MjmlPHP\Helper;
 /**
  * Lightweight CSS minifier matching the `cssnano-preset-lite` behaviour used by
  * MJML 5.4.1 (discard comments, normalize whitespace, discard empty rules).
+ *
+ * @internal
  */
 final class CssMinifier
 {

@@ -57,16 +57,134 @@ echo $result->html;
 from the root `<mjml>` element. Root attributes take precedence over the
 options here as well.
 
+## Extending
+
 ### Custom Components
 
+Extend `BodyComponent` to render HTML, or `HeadComponent` to change the
+document context from inside `mj-head`:
+
 ```php
+use MjmlPHP\Component\BodyComponent;
 use MjmlPHP\Mjml;
 
-$mjml = new Mjml();
-$mjml->registerComponent(MyCustomComponent::class);
+final class Badge extends BodyComponent
+{
+    public static function getComponentName(): string
+    {
+        return 'mj-badge';
+    }
+
+    public static function allowedAttributes(): array
+    {
+        return ['color' => 'color'];
+    }
+
+    public static function defaultAttributes(): array
+    {
+        return ['color' => '#000000'];
+    }
+
+    // The tag contains text/HTML rather than MJML children.
+    public static function isEndingTag(): bool
+    {
+        return true;
+    }
+
+    // Allow <mj-badge> inside <mj-column>. Merged into the built-in rules.
+    public static function dependencies(): array
+    {
+        return ['mj-column' => ['mj-badge']];
+    }
+
+    protected function getStyles(): array
+    {
+        return ['span' => ['color' => $this->getAttribute('color')]];
+    }
+
+    public function render(): string
+    {
+        return '<span' . $this->htmlAttributes(['style' => 'span']) . '>' . $this->getContent() . '</span>';
+    }
+}
+
+$mjml = (new Mjml())->registerComponent(Badge::class);
 
 $result = $mjml->toHtml('<mjml>...</mjml>');
 ```
+
+Without a nesting rule, strict validation rejects the component inside a
+built-in parent. To allow a component you do not own in another place, use
+`registerDependencies()`:
+
+```php
+$mjml->registerDependencies(['mj-hero' => ['mj-badge']]);
+```
+
+Registering a component whose tag name already exists replaces it, including
+the built-in ones.
+
+### Validation Rules
+
+Implement `ValidationRuleInterface` to add checks that run after the built-in
+ones. A rule is called for every node except the root `<mjml>` element, and
+returns a `ValidationError`, a list of them, or `null`:
+
+```php
+use MjmlPHP\Component\ComponentRegistry;
+use MjmlPHP\Parser\Node;
+use MjmlPHP\Validation\Rule\ValidationRuleInterface;
+use MjmlPHP\Validation\ValidationError;
+
+final class ImageNeedsAlt implements ValidationRuleInterface
+{
+    public function validate(Node $node, ComponentRegistry $registry): ?ValidationError
+    {
+        if ($node->tagName !== 'mj-image' || $node->hasAttribute('alt')) {
+            return null;
+        }
+
+        return new ValidationError('Attribute alt is required', $node->tagName, $node->line);
+    }
+}
+
+$mjml->addValidationRule(new ImageNeedsAlt());
+```
+
+### Pipeline Hooks
+
+Extend `AbstractPipelineHooks` and override the stages you need: `beforeParse`,
+`afterParse`, `afterHeadProcessed`, `afterBodyRendered`, or `afterPostProcess`.
+Hooks run in the order they were added.
+
+```php
+use MjmlPHP\Hook\AbstractPipelineHooks;
+
+final class AppendTrackingPixel extends AbstractPipelineHooks
+{
+    public function afterBodyRendered(string $html): string
+    {
+        return str_replace('</body>', '<img src="https://example.com/pixel.gif" alt=""></body>', $html);
+    }
+}
+
+$mjml->addHook(new AppendTrackingPixel());
+```
+
+### Other Extension Points
+
+- **Parse cache**: pass a `NodeCacheInterface` as the second `Mjml` constructor argument. `ArrayCache` is bundled; wrap PSR-6 or PSR-16 to share parsed templates between processes.
+- **HTML skeleton**: pass a callable as `MjmlOptions::$skeleton` to replace the document around the rendered body.
+
+### Public API
+
+Every class is marked either `@api` or `@internal`:
+
+- `@api` classes follow semantic versioning (before 1.0, breaking changes only happen in minor releases), including the protected members of the component base classes. A member marked `@internal` inside an `@api` class is excluded.
+- `@internal` classes can change or disappear in any release. That includes the built-in component classes, the parser, the renderer, and the helpers. Use the built-in tags in your markup instead of relying on the PHP classes behind them.
+
+Construct `MjmlOptions`, `Node`, and `RenderContext` with named arguments,
+because new parameters may be added in any position.
 
 ## CLI
 

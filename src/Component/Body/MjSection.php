@@ -8,6 +8,9 @@ use MjmlPHP\Component\BodyComponent;
 use MjmlPHP\Context\RenderContext;
 use MjmlPHP\Layout\SectionBackground;
 
+/**
+ * @internal
+ */
 class MjSection extends BodyComponent
 {
     public static function getComponentName(): string

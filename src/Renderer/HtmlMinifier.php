@@ -10,6 +10,9 @@ use MjmlPHP\Renderer\Minify\HtmlSerializer;
 use MjmlPHP\Renderer\Minify\HtmlTreeParser;
 use MjmlPHP\Renderer\Minify\WhitespaceCollapser;
 
+/**
+ * @internal
+ */
 final class HtmlMinifier
 {
     /**

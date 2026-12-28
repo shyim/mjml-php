@@ -7,6 +7,9 @@ namespace MjmlPHP\Component\Body;
 use MjmlPHP\Component\BodyComponent;
 use MjmlPHP\Context\RenderContext;
 
+/**
+ * @internal
+ */
 final class MjBody extends BodyComponent
 {
     public static function getComponentName(): string

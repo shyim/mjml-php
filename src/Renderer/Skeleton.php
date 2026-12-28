@@ -8,6 +8,9 @@ use MjmlPHP\Context\GlobalContext;
 use MjmlPHP\Helper\Fonts;
 use MjmlPHP\MjmlOptions;
 
+/**
+ * @internal
+ */
 final class Skeleton
 {
     /**

@@ -5,10 +5,18 @@ declare(strict_types=1);
 namespace MjmlPHP;
 
 use MjmlPHP\Cache\NodeCacheInterface;
+use MjmlPHP\Component\BodyComponent;
 use MjmlPHP\Component\ComponentRegistry;
+use MjmlPHP\Component\HeadComponent;
 use MjmlPHP\Hook\PipelineHooks;
 use MjmlPHP\Renderer\RenderingPipeline;
+use MjmlPHP\Validation\Rule\ValidationRuleInterface;
 
+/**
+ * Entry point: renders MJML and registers extensions.
+ *
+ * @api
+ */
 final class Mjml
 {
     private ComponentRegistry $registry;
@@ -20,6 +28,9 @@ final class Mjml
     /** @var list<PipelineHooks> */
     private array $hooks = [];
 
+    /** @var list<ValidationRuleInterface> */
+    private array $validationRules = [];
+
     public function __construct(?MjmlOptions $options = null, ?NodeCacheInterface $cache = null)
     {
         $this->registry = ComponentRegistry::withDefaults();
@@ -28,13 +39,54 @@ final class Mjml
     }
 
     /**
-     * Register a custom component class.
+     * Register a custom component class, replacing any component with the same tag name.
+     *
+     * The class must extend BodyComponent or HeadComponent.
      *
      * @param class-string<\MjmlPHP\Component\ComponentInterface> $componentClass
+     *
+     * @throws \InvalidArgumentException If the class extends neither.
      */
     public function registerComponent(string $componentClass): self
     {
+        if (!is_subclass_of($componentClass, BodyComponent::class) && !is_subclass_of($componentClass, HeadComponent::class)) {
+            throw new \InvalidArgumentException(\sprintf(
+                'Component "%s" must extend %s or %s.',
+                $componentClass,
+                BodyComponent::class,
+                HeadComponent::class,
+            ));
+        }
+
         $this->registry->register($componentClass);
+        $this->registry->addDependencies($componentClass::dependencies());
+
+        return $this;
+    }
+
+    /**
+     * Allow additional child tags inside parent tags.
+     *
+     * Entries are merged into the existing rules. Components can declare their
+     * own rules by overriding dependencies() instead.
+     *
+     * @param array<string, list<string>> $dependencies Parent tag => allowed child tags
+     */
+    public function registerDependencies(array $dependencies): self
+    {
+        $this->registry->addDependencies($dependencies);
+
+        return $this;
+    }
+
+    /**
+     * Add a validation rule that runs after the built-in ones.
+     *
+     * Rules do not run when the validation level is Skip.
+     */
+    public function addValidationRule(ValidationRuleInterface $rule): self
+    {
+        $this->validationRules[] = $rule;
 
         return $this;
     }
@@ -57,7 +109,7 @@ final class Mjml
      */
     public function toHtml(string $mjml): MjmlResult
     {
-        $pipeline = new RenderingPipeline($this->registry, $this->options, $this->cache, $this->hooks);
+        $pipeline = new RenderingPipeline($this->registry, $this->options, $this->cache, $this->hooks, $this->validationRules);
 
         return $pipeline->execute($mjml);
     }

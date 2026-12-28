@@ -11,6 +11,9 @@ use MjmlPHP\Context\RenderContext;
 use MjmlPHP\Layout\GroupLayout;
 use MjmlPHP\Parser\Node;
 
+/**
+ * @internal
+ */
 final class MjGroup extends BodyComponent
 {
     private readonly GroupLayout $layout;

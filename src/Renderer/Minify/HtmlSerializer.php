@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Renderer\Minify;
 
+/**
+ * @internal
+ */
 final class HtmlSerializer
 {
     /** Tags rendered without a closing tag (posthtml-render default). */

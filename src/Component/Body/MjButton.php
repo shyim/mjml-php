@@ -8,6 +8,9 @@ use MjmlPHP\Component\BodyComponent;
 use MjmlPHP\Renderer\ContentMarkers;
 use MjmlPHP\Helper\WidthParser;
 
+/**
+ * @internal
+ */
 final class MjButton extends BodyComponent
 {
     public static function getComponentName(): string

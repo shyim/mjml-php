@@ -8,6 +8,9 @@ use MjmlPHP\Context\GlobalContext;
 use MjmlPHP\Context\RenderContext;
 use MjmlPHP\Parser\Node;
 
+/**
+ * @internal
+ */
 final class AttributeMerger
 {
     /**

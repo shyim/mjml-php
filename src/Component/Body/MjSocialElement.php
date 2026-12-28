@@ -8,6 +8,9 @@ use MjmlPHP\Component\BodyComponent;
 use MjmlPHP\Renderer\ContentMarkers;
 use MjmlPHP\Component\Data\SocialNetworks;
 
+/**
+ * @internal
+ */
 final class MjSocialElement extends BodyComponent
 {
     public static function getComponentName(): string

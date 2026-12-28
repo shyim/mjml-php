@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Validation;
 
+/**
+ * @api
+ */
 final readonly class ValidationError
 {
     public function __construct(

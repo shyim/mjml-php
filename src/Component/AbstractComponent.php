@@ -10,11 +10,19 @@ use MjmlPHP\Context\RenderContext;
 use MjmlPHP\Parser\MjmlParser;
 use MjmlPHP\Parser\Node;
 
+/**
+ * Shared behaviour of BodyComponent and HeadComponent; extend one of those instead.
+ *
+ * @api
+ */
 abstract class AbstractComponent implements ComponentInterface
 {
     /** @var array<string, string|null> */
     protected array $attributes;
 
+    /**
+     * The renderer instantiates components itself, so subclasses must keep this signature.
+     */
     public function __construct(
         protected readonly Node $node,
         protected readonly GlobalContext $globalContext,
@@ -39,6 +47,20 @@ abstract class AbstractComponent implements ComponentInterface
     public static function isRawElement(): bool
     {
         return false;
+    }
+
+    /**
+     * Nesting rules to add when this component is registered, as parent tag => allowed child tags.
+     *
+     * Entries are merged into the existing rules, so a component can allow
+     * itself inside a built-in parent: ['mj-column' => ['mj-custom']].
+     * Mirrors the static "dependencies" property of JS MJML components.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function dependencies(): array
+    {
+        return [];
     }
 
     public function getAttribute(string $name): ?string

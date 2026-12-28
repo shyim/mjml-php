@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Component\Data;
 
+/**
+ * @internal
+ */
 final class SocialNetworks
 {
     private const IMG_BASE_URL = 'https://www.mailjet.com/images/theme/v1/icons/ico-social/';

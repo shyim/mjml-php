@@ -6,6 +6,9 @@ namespace MjmlPHP\Renderer\PostProcessor;
 
 use MjmlPHP\Helper\CssRuleParser;
 
+/**
+ * @internal
+ */
 final class InlineStyleProcessor
 {
     /**

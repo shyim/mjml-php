@@ -6,6 +6,9 @@ namespace MjmlPHP\Layout;
 
 use MjmlPHP\Helper\BackgroundParser;
 
+/**
+ * @internal
+ */
 final class SectionBackground
 {
     /** @param array{url: string|null, position: string, size: string|null, repeat: string|null}|null $image */
