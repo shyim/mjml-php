@@ -20,6 +20,9 @@ This release targets MJML 5.4.1.
     - `thumbnails` and `tb-width` on `mj-carousel-image` (set them on `mj-carousel`)
     - internal attributes that components pass to their children, such as `accordion-font-family`
 - An `mj-include` that cannot be read is now a validation error, so it throws in Strict mode instead of leaving only an HTML comment.
+- An empty string, or a template without `mj-body`, now throws a `ParseException` at every validation level instead of rendering an empty email.
+- `!important` rules in `<mj-style inline="inline">` now override a component's own styles. Emails that already use them can look different.
+- Custom components must read values that a parent passes through `renderChildren()` with `getAttribute()`. They are no longer in `$this->node->attributes`.
 - Custom components that override `processNode()` must add its new optional `?RenderContext $renderContext = null` parameter.
 - `tijsverkoyen/css-to-inline-styles` is no longer installed. Require it yourself if your project uses it directly.
 
@@ -66,6 +69,11 @@ This release targets MJML 5.4.1.
 - Component head CSS (`mj-accordion`, `mj-navbar`, `mj-image`), carousel selector lists, and media-query source formatting now match MJML's generated CSS when CSS minification is disabled
 - HTML entities in `mj-preview` are no longer double-escaped
 - `mj-attributes` and `mj-class` now apply to the `mj-body` background, and nested `mj-class` defaults reach child components
+- `mj-attributes` and `mj-class` defaults on social, accordion, and carousel child elements are no longer overridden by the parent's values ([#40](https://github.com/shyim/mjml-php/issues/40))
+- `!important` in an inline `mj-style` takes effect against a component's own styles ([#41](https://github.com/shyim/mjml-php/issues/41))
+- `fluid-on-mobile="false"` and an empty value on `mj-image` no longer turn fluid mode on ([#42](https://github.com/shyim/mjml-php/issues/42))
+- A template without `mj-body` fails instead of rendering an empty email ([#43](https://github.com/shyim/mjml-php/issues/43))
+- `&amp;` in an `mj-html-attributes` value is no longer escaped twice ([#52](https://github.com/shyim/mjml-php/issues/52))
 - The `mj-carousel` fallback and `mj-navbar` conditional comments render correctly in Outlook
 
 ## [0.2.3] - 2026-12-12
