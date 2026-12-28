@@ -128,7 +128,7 @@ final class MjButton extends BodyComponent
 
     private function calculateAWidth(?string $width): ?string
     {
-        if ($width === null) {
+        if ($width === null || $width === '') {
             return null;
         }
 
@@ -150,7 +150,7 @@ final class MjButton extends BodyComponent
 
     public function render(): string
     {
-        $tag = $this->getAttribute('href') ? 'a' : 'p';
+        $tag = ($this->getAttribute('href') ?? '') !== '' ? 'a' : 'p';
 
         $bgColor = $this->getAttribute('background-color');
 

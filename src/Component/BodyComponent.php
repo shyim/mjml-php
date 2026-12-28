@@ -71,7 +71,11 @@ abstract class BodyComponent extends AbstractComponent
                     continue;
                 }
                 if (UrlSanitizer::isUrlAttribute($name)) {
-                    $value = UrlSanitizer::sanitize($value);
+                    $url = $value;
+                    $value = UrlSanitizer::sanitize($url, $this->globalContext->getAllowedUrlSchemes());
+                    if ($value !== $url) {
+                        $this->globalContext->addWarning("Replaced the {$name} \"{$url}\" of <{$this->node->tagName}> with \"#\", because its URL scheme is not allowed. Use the allowedUrlSchemes option to allow it.");
+                    }
                 }
             }
 
@@ -115,13 +119,13 @@ abstract class BodyComponent extends AbstractComponent
     {
         $directionValue = $this->getAttribute("{$attribute}-{$direction}");
 
-        if ($directionValue !== null) {
+        if ($directionValue !== null && $directionValue !== '') {
             return (int) $directionValue;
         }
 
         $value = $this->getAttribute($attribute);
 
-        if ($value === null) {
+        if ($value === null || $value === '') {
             return 0;
         }
 
@@ -136,7 +140,7 @@ abstract class BodyComponent extends AbstractComponent
         $borderDirection = $direction !== '' ? $this->getAttribute("{$attribute}-{$direction}") : null;
         $border = $this->getAttribute($attribute);
 
-        return CssParser::parseBorderWidth($borderDirection ?? $border ?? '0');
+        return CssParser::parseBorderWidth($borderDirection ?: $border ?: '0');
     }
 
     /**
@@ -278,7 +282,7 @@ abstract class BodyComponent extends AbstractComponent
             return ['value' => 0.0, 'unit' => 'px'];
         }
 
-        return WidthParser::parse($width);
+        return WidthParser::parse($width, parseFloatToInt: false);
     }
 
     /**

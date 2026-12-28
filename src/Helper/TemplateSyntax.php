@@ -95,38 +95,23 @@ final class TemplateSyntax
     }
 
     /**
-     * Replace template expressions in HTML text with inert placeholders, so a
-     * DOM round trip cannot escape or parse `<`, `>`, and `&` inside them.
-     *
-     * Tags and comments are skipped: a placeholder in an attribute would lose
-     * the quoting its expression needs.
+     * Regular expressions (for the `~` delimiter) of PHP tags and template
+     * expressions, which are not HTML even where they contain `<` or `>`.
      *
      * @param list<array{prefix: string, suffix: string}> $syntaxes Checked before the common delimiters
-     * @return array{content: string, tokens: array<string, string>}
+     * @return list<string>
      */
-    public static function protectText(string $html, array $syntaxes = []): array
+    public static function expressionPatterns(array $syntaxes = []): array
     {
-        $expressions = [];
+        $patterns = ['<\?(?:php\b|=)[\s\S]*?(?:\?>|\z)'];
         foreach ([...$syntaxes, ...self::defaultSyntaxes(), ...self::BLOCK_SYNTAXES] as $syntax) {
             $prefix = preg_quote($syntax['prefix'], '~');
             $suffix = preg_quote($syntax['suffix'], '~');
             // An unclosed delimiter must not swallow the markup up to the next expression.
-            $expressions[] = "{$prefix}(?:(?!{$prefix}|{$suffix})[\\s\\S])*+{$suffix}";
+            $patterns[] = "{$prefix}(?:(?!{$prefix}|{$suffix})[\\s\\S])*+{$suffix}";
         }
 
-        $tokens = [];
-        $content = preg_replace_callback(
-            '~(?:<!--[\s\S]*?-->|</?[a-z](?:[^>"\']|"[^"]*"|\'[^\']*\')*+>)(*SKIP)(*FAIL)|' . implode('|', $expressions) . '~i',
-            static function (array $match) use (&$tokens): string {
-                $placeholder = 'MJMLTPL' . \count($tokens) . 'END';
-                $tokens[$placeholder] = $match[0];
-
-                return $placeholder;
-            },
-            $html,
-        );
-
-        return $content === null ? ['content' => $html, 'tokens' => []] : ['content' => $content, 'tokens' => $tokens];
+        return $patterns;
     }
 
     /**

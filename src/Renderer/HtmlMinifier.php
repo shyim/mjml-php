@@ -8,6 +8,7 @@ use MjmlPHP\Helper\CssMinifier;
 use MjmlPHP\Renderer\Minify\AttributeProcessor;
 use MjmlPHP\Renderer\Minify\HtmlSerializer;
 use MjmlPHP\Renderer\Minify\HtmlTreeParser;
+use MjmlPHP\Renderer\Minify\StyleMerger;
 use MjmlPHP\Renderer\Minify\WhitespaceCollapser;
 
 /**
@@ -15,6 +16,25 @@ use MjmlPHP\Renderer\Minify\WhitespaceCollapser;
  */
 final class HtmlMinifier
 {
+    /** The htmlnano options that have an effect. */
+    public const OPTIONS = [
+        'collapseWhitespace',
+        'minifyCss',
+        'minifyCSS',
+        'removeEmptyAttributes',
+        'removeComments',
+        'removeAttributeQuotes',
+        'removeRedundantAttributes',
+        'mergeStyles',
+        'minifyConditionalComments',
+        'sortAttributesWithLists',
+        'normalizeAttributeValues',
+        'collapseAttributeWhitespace',
+        'collapseBooleanAttributes',
+        'deduplicateAttributeValues',
+        'minifyAttributes',
+    ];
+
     /**
      * @param array<string, mixed> $options
      * @param list<array{prefix: string, suffix: string}> $syntaxes
@@ -79,6 +99,10 @@ final class HtmlMinifier
             AttributeProcessor::sortLists($nodes, $sortType);
         }
 
+        if ((bool) ($options['mergeStyles'] ?? false)) {
+            $nodes = StyleMerger::merge($nodes);
+        }
+
         $cssEnabled = self::isCssMinifyEnabled($options);
         if ($cssEnabled) {
             $styleCache = [];
@@ -88,7 +112,65 @@ final class HtmlMinifier
         $removeComments = $options['removeComments'] ?? ($keepComments ? false : 'safe');
         AttributeProcessor::process($nodes, $options, $removeComments);
 
-        return HtmlSerializer::serialize($nodes);
+        $minified = HtmlSerializer::serialize($nodes, !(bool) ($options['removeAttributeQuotes'] ?? false));
+
+        if ((bool) ($options['minifyConditionalComments'] ?? false)) {
+            return self::minifyConditionalComments($minified, $keepComments, $options, $syntaxes);
+        }
+
+        return $minified;
+    }
+
+    /**
+     * Minify the code that only Outlook reads.
+     *
+     * MJML opens a table in one comment and closes it in another one. htmlnano parses each comment
+     * on its own and closes such a table right away, which breaks the layout in Outlook. So this only
+     * minifies each tag and never adds or removes one.
+     *
+     * @param array<string, mixed> $options
+     * @param list<array{prefix: string, suffix: string}> $syntaxes
+     */
+    private static function minifyConditionalComments(string $html, bool $keepComments, array $options, array $syntaxes): string
+    {
+        $options['minifyConditionalComments'] = false;
+        $collapse = self::isWhitespaceCollapseEnabled($options);
+        $tokens = '~<style\b[^>]*>[\s\S]*?</style\s*>|<[a-z][^\s/>]*(?:"[^"]*"|\'[^\']*\'|[^"\'>])*>|</[^>]*>~i';
+
+        $minifyTag = static function (string $tag) use ($keepComments, $options, $syntaxes): string {
+            if (stripos($tag, '<style') === 0) {
+                return self::minifyChunk($tag, $keepComments, $options, $syntaxes);
+            }
+            if (!str_contains($tag, '=')) {
+                return $tag;
+            }
+
+            $isClosed = str_ends_with($tag, '/>');
+            $start = preg_replace('~\s*/?>$~', '>', $tag) ?? $tag;
+            $minified = self::minifyChunk($start, $keepComments, $options, $syntaxes);
+            $minified = preg_replace('~</[^>]*>$~', '', $minified) ?? $minified;
+
+            // The space keeps the slash out of a value without quotes
+            return $isClosed ? substr($minified, 0, -1) . ' />' : $minified;
+        };
+
+        return preg_replace_callback(
+            '~(<!--\[if\s[^<>[\]]+\]>)(?!<!-->)([\s\S]*?)(<!\[endif\]-->)~',
+            static function (array $comment) use ($tokens, $collapse, $minifyTag): string {
+                $output = '';
+                $position = 0;
+                preg_match_all($tokens, $comment[2], $matches, \PREG_OFFSET_CAPTURE);
+                foreach ([...$matches[0], ['', \strlen($comment[2])]] as [$tag, $offset]) {
+                    $text = substr($comment[2], $position, $offset - $position);
+                    $output .= $collapse ? preg_replace('/\s+/', ' ', $text) ?? $text : $text;
+                    $output .= $tag === '' ? '' : $minifyTag($tag);
+                    $position = $offset + \strlen($tag);
+                }
+
+                return $comment[1] . ($collapse ? trim($output) : $output) . $comment[3];
+            },
+            $html,
+        ) ?? $html;
     }
 
     private static function resolveCollapseMode(mixed $option): ?string

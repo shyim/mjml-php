@@ -95,7 +95,7 @@ final class MjCarouselImage extends BodyComponent
                 'style' => 'thumbnails-a',
                 'href' => '#' . $imgIndex,
                 'target' => $target,
-                'class' => "mj-carousel-thumbnail mj-carousel-{$carouselId}-thumbnail mj-carousel-{$carouselId}-thumbnail-{$imgIndex}" . ($cssClass !== '' ? " {$cssClass}" : ''),
+                'class' => "mj-carousel-thumbnail mj-carousel-{$carouselId}-thumbnail mj-carousel-{$carouselId}-thumbnail-{$imgIndex} {$cssClass}",
             ])
             . '><label'
             . $this->htmlAttributes([

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Tests\Unit\Parser;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use MjmlPHP\Component\ComponentRegistry;
 use MjmlPHP\Component\BodyComponent;
@@ -11,6 +12,7 @@ use MjmlPHP\Parser\IncludeResolver;
 use MjmlPHP\Mjml;
 use MjmlPHP\MjmlOptions;
 use MjmlPHP\Parser\MjmlParser;
+use MjmlPHP\Parser\Node;
 use MjmlPHP\Parser\ParseException;
 use MjmlPHP\Validation\ValidationLevel;
 
@@ -773,12 +775,83 @@ final class MjmlParserTest extends TestCase
         self::assertSame([], $node->children);
     }
 
-    public function testMissingClosingTagThrows(): void
+    #[DataProvider('brokenMarkup')]
+    public function testBrokenMarkupIsReadLikeMjmlDoes(string $broken, string $repaired): void
     {
-        $this->expectException(ParseException::class);
-        $this->expectExceptionMessageMatches('/^Malformed MJML: \[FATAL\] line 1: Opening and ending tag mismatch/');
+        self::assertSame(self::outline($this->parser->parse($repaired)), self::outline($this->parser->parse($broken)));
+    }
 
-        $this->parser->parse('<mjml><mj-body><mj-section><mj-column><mj-text>Hi</mj-text></mj-column></mj-body></mjml>');
+    /** @return iterable<string, array{string, string}> */
+    public static function brokenMarkup(): iterable
+    {
+        $wrap = static fn(string $content): string => '<mjml><mj-body><mj-section><mj-column>' . $content . '</mj-column></mj-section></mj-body></mjml>';
+
+        yield 'duplicate attribute' => [$wrap('<mj-text color="red" color="blue">a</mj-text>'), $wrap('<mj-text color="red">a</mj-text>')];
+        yield 'attribute without a value' => [$wrap('<mj-image src="a.png" fluid-on-mobile />'), $wrap('<mj-image src="a.png" fluid-on-mobile="" />')];
+        yield 'unquoted value' => [$wrap('<mj-image src=/a.png width = 10px />'), $wrap('<mj-image src="/a.png" width="10px" />')];
+        yield 'missing end tag' => ['<mjml><mj-body><mj-section><mj-column><mj-text>a</mj-text></mj-column></mj-body></mjml>', $wrap('<mj-text>a</mj-text>')];
+        yield 'no end tags at all' => ['<mjml><mj-body><mj-section><mj-column><mj-text>a</mj-text>', $wrap('<mj-text>a</mj-text>')];
+        yield 'missing end tag of a content element' => [$wrap('<mj-button>b</mj-button><mj-text>a'), $wrap('<mj-button>b</mj-button><mj-text></mj-text>')];
+        yield 'extra end tag' => [$wrap('</mj-hero><mj-text>a</mj-text></mj-text>'), $wrap('<mj-text>a</mj-text>')];
+        yield 'end tags in the wrong order' => ['<mjml><mj-body><mj-section><mj-column><mj-text>a</mj-text></mj-section></mj-column></mj-body></mjml>', $wrap('<mj-text>a</mj-text>')];
+        yield 'mixed case' => ['<MJML><mj-body><MJ-Section><mj-column><mj-text>a</MJ-TEXT></mj-column></mj-section></mj-body></MJML>', $wrap('<mj-text>a</mj-text>')];
+        yield 'content after the root' => [$wrap('<mj-text>a</mj-text>') . ' text <p>more</p>', $wrap('<mj-text>a</mj-text>')];
+        yield 'doctype before the root' => ['<!doctype mjml>' . $wrap('<mj-text>a</mj-text>'), $wrap('<mj-text>a</mj-text>')];
+        yield 'line breaks in an element without content' => [$wrap('<br><mj-text>a</mj-text>'), $wrap('<br /><mj-text>a</mj-text>')];
+        yield 'template tags between elements' => [$wrap('{% if a < b %}<mj-text>a</mj-text><% if (x) %>'), $wrap('{% if a&lt; b %}<mj-text>a</mj-text><![CDATA[<% if (x) %>]]>')];
+        yield 'tag that never ends' => [$wrap('<mj-text>a</mj-text>') . '<mj-text color="', $wrap('<mj-text>a</mj-text>')];
+    }
+
+    public function testTemplateSyntaxInAttributesIsKept(): void
+    {
+        $node = $this->parser->parse('<mjml><mj-body><mj-image src="<%= url %>" alt=\'<?= $a->b ?>\' {{#if x}}title="t"{{/if}} /></mj-body></mjml>');
+
+        $attributes = $node->children[0]->children[0]->attributes;
+        self::assertSame('<%= url %>', $attributes['src']);
+        self::assertSame('<?= $a->b ?>', $attributes['alt']);
+    }
+
+    public function testCommentsMayContainDoubleHyphens(): void
+    {
+        $node = $this->parser->parse('<mjml><mj-body><!-- header -- do not edit --><!--- three ---></mj-body></mjml>');
+
+        self::assertSame(
+            ['<!-- header -- do not edit -->', '<!--- three --->'],
+            array_map(static fn(Node $child): string => $child->content, $node->children[0]->children),
+        );
+    }
+
+    public function testLinesAreCountedAcrossContent(): void
+    {
+        $node = $this->parser->parse("<mjml>\n<mj-body>\n<mj-text\n color=\"red\">\na\n</mj-text>\n<mj-raw /></mj-body></mjml>");
+
+        self::assertSame([3, 7], array_map(static fn(Node $child): int => $child->line, $node->children[0]->children));
+    }
+
+    public function testIncludedHeadTakesEffectAtItsPosition(): void
+    {
+        $directory = sys_get_temp_dir() . '/mjml-head-order-' . bin2hex(random_bytes(4));
+        mkdir($directory);
+        file_put_contents($directory . '/theme.mjml', '<mjml><mj-head><mj-title>theme</mj-title></mj-head></mjml>');
+        file_put_contents($directory . '/a.css', '.a{}');
+        $parser = new MjmlParser(ComponentRegistry::withDefaults(), new MjmlOptions(filePath: $directory, ignoreIncludes: false));
+
+        try {
+            $root = $parser->parse('<mjml><mj-head><mj-include path="a.css" type="css" /><mj-title>before</mj-title><mj-include path="theme.mjml" /><mj-title>after</mj-title></mj-head><mj-body /></mjml>');
+            $head = $root->findFirstByTag('mj-head');
+            self::assertNotNull($head);
+            self::assertSame(['before', 'theme', 'after', '.a{}'], array_column($head->children, 'content'));
+            self::assertSame($head, $head->children[1]->parent);
+        } finally {
+            array_map(unlink(...), glob($directory . '/*') ?: []);
+            rmdir($directory);
+        }
+    }
+
+    /** @return array<mixed> */
+    private static function outline(Node $node): array
+    {
+        return [$node->tagName, $node->attributes, str_replace('&lt;', '<', $node->content), array_map(self::outline(...), $node->children)];
     }
 
     public function testBareAmpersandInAttributeIsKept(): void
@@ -827,18 +900,6 @@ final class MjmlParserTest extends TestCase
         self::assertNotNull($comment);
         self::assertSame('<!-- a & b -->', $comment->content);
         self::assertSame('Hello', $node->findFirstByTag('mj-body')?->findFirstByTag('mj-text')?->content);
-    }
-
-    public function testRenderThrowsForMalformedMarkupInEveryValidationLevel(): void
-    {
-        foreach (ValidationLevel::cases() as $level) {
-            try {
-                Mjml::render('<mjml><mj-body><mj-section></mj-body></mjml>', new MjmlOptions(validationLevel: $level));
-                self::fail("Expected a ParseException with validation level {$level->value}.");
-            } catch (ParseException $exception) {
-                self::assertStringStartsWith('Malformed MJML: ', $exception->getMessage());
-            }
-        }
     }
 
     public function testRenderThrowsWithoutBodyInEveryValidationLevel(): void
@@ -948,18 +1009,17 @@ final class MjmlParserTest extends TestCase
             self::assertSame($column, $column->children[0]->parent);
             self::assertSame('Nested &amp; &', $root->findFirstByTag('mj-head')?->findFirstByTag('mj-title')?->content);
 
-            file_put_contents($inner, '<mj-column>');
+            file_put_contents($inner, '<mj-include path="outer.mjml" />');
             try {
                 $parser->parse($source);
-                self::fail('Expected malformed included markup to fail.');
+                self::fail('Expected a circular include to fail.');
             } catch (ParseException $exception) {
-                self::assertStringContainsString($inner, $exception->getMessage());
+                self::assertStringContainsString($outer, $exception->getMessage());
             }
 
             $fresh = $parser->parse('<mjml><mj-body data-entity="&amp;" /></mjml>');
             self::assertSame('&amp;', $fresh->children[0]->attributes['data-entity']);
             self::assertNull($fresh->findFirstByTag('mj-head'));
-            self::assertFalse($parser->getLibxmlErrors()->hasFatalErrors());
         } finally {
             unlink($inner);
             unlink($outer);

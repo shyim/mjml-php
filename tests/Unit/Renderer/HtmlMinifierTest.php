@@ -63,6 +63,54 @@ final class HtmlMinifierTest extends TestCase
         );
     }
 
+    public function testRemovesQuotesThatAreNotNeeded(): void
+    {
+        self::assertSame(
+            '<p class=a title="b c" data-x="1=2" hidden>x</p>',
+            HtmlMinifier::minify('<p class="a" title="b c" data-x="1=2" hidden="">x</p>', true, ['removeAttributeQuotes' => true], []),
+        );
+    }
+
+    public function testRemovesRedundantAttributes(): void
+    {
+        self::assertSame(
+            '<link rel="stylesheet" href="a.css"><form><input name="a"><button type="reset">x</button></form><script src="a.js" charset="utf-8"></script><script>a</script>',
+            HtmlMinifier::minify(
+                '<link rel="stylesheet" type="text/css" media="all" href="a.css"><form method="GET"><input type="text" name="a"><button type="reset">x</button></form>'
+                . '<script src="a.js" charset="utf-8"></script><script type="text/javascript" charset="utf-8">a</script>',
+                true,
+                ['removeRedundantAttributes' => true],
+                [],
+            ),
+        );
+    }
+
+    public function testMergesStylesOfTheSameMedia(): void
+    {
+        self::assertSame(
+            '<style>a{color:red}b{color:red}</style><style media="print">c{color:red}</style><style>@import url(x.css);</style>',
+            HtmlMinifier::minify(
+                '<style>a{color:red}</style><style media="print">c{color:red}</style><style>@import url(x.css);</style><style type="text/css" media="all">b{color:red}</style>',
+                true,
+                ['mergeStyles' => true],
+                [],
+            ),
+        );
+    }
+
+    public function testMinifiesConditionalCommentsWithoutClosingTheirTags(): void
+    {
+        self::assertSame(
+            '<!--[if mso | IE]><table align="center" style="width:1px"><tr><td> <v:fill type="tile" /><![endif]--><p>x</p><!--[if mso | IE]></td></tr></table><![endif]-->',
+            HtmlMinifier::minify(
+                '<!--[if mso | IE]><table  align="center" class="" style="width: 1px;"><tr><td>  <v:fill type="tile" /><![endif]--><p>x</p><!--[if mso | IE]></td></tr></table><![endif]-->',
+                true,
+                ['minifyConditionalComments' => true],
+                [],
+            ),
+        );
+    }
+
     public function testKeepCommentsPreservesNormalComments(): void
     {
         $html = '<div><!-- remove me --><!-- keep me --></div>';

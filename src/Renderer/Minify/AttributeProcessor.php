@@ -19,6 +19,21 @@ final class AttributeProcessor
         'headers' => [],
     ];
 
+    /** Attribute values that are the default anyway: tag => [attribute => value] */
+    private const REDUNDANT_ATTRIBUTES = [
+        'form' => ['method' => 'get'],
+        'input' => ['type' => 'text'],
+        'button' => ['type' => 'submit'],
+        'script' => ['language' => 'javascript'],
+        'style' => ['media' => 'all', 'type' => 'text/css'],
+        'link' => ['media' => 'all'],
+        'img' => ['loading' => 'eager', 'decoding' => 'auto'],
+        'iframe' => ['loading' => 'eager'],
+        'track' => ['kind' => 'subtitles'],
+        'textarea' => ['wrap' => 'soft'],
+        'area' => ['shape' => 'rect'],
+    ];
+
     private const ATTRIBUTES_WITH_SINGLE_VALUE = [
         'accept' => ['input'],
         'action' => ['form'],
@@ -224,6 +239,7 @@ final class AttributeProcessor
         $collapseAttrWhitespace = (bool) ($options['collapseAttributeWhitespace'] ?? true);
         $collapseBoolean = $options['collapseBooleanAttributes'] ?? ['amphtml' => false];
         $deduplicate = (bool) ($options['deduplicateAttributeValues'] ?? true);
+        $removeRedundant = (bool) ($options['removeRedundantAttributes'] ?? false);
         $minifyAttributes = $options['minifyAttributes'] ?? ['metaContent' => true, 'redundantWhitespaces' => 'safe'];
 
         $amphtml = false;
@@ -265,6 +281,9 @@ final class AttributeProcessor
             if ($minifyAttributes !== false) {
                 $attrs = self::minifyAttributes($attrs, $node['tag'], $minifyAttributes);
             }
+            if ($removeRedundant) {
+                $attrs = self::removeRedundantAttributes($attrs, strtolower($node['tag']));
+            }
             $nodes[$index]['attrs'] = $attrs;
 
             $children = $nodes[$index]['children'];
@@ -273,6 +292,38 @@ final class AttributeProcessor
             self::process($children, $options, $removeComments);
             $nodes[$index]['children'] = $children;
         }
+    }
+
+    /**
+     * Remove attributes that only repeat the default of HTML.
+     *
+     * @param array<string, string|bool> $attrs
+     * @return array<string, string|bool>
+     */
+    private static function removeRedundantAttributes(array $attrs, string $tag): array
+    {
+        $normalized = array_map(static fn(string|bool $value): string => is_string($value) ? strtolower(trim($value)) : '', $attrs);
+
+        foreach (self::REDUNDANT_ATTRIBUTES[$tag] ?? [] as $name => $value) {
+            if (($normalized[$name] ?? null) === $value) {
+                unset($attrs[$name]);
+            }
+        }
+
+        $type = $normalized['type'] ?? '';
+        if ($tag === 'link' && $type === 'text/css' && preg_match('/(?:^|\s)stylesheet(?:\s|$)/', $normalized['rel'] ?? '') === 1) {
+            unset($attrs['type']);
+        }
+        if ($tag === 'script') {
+            if (preg_match('~^(?:(?:application|text)/(?:x-)?(?:java|ecma)script|text/(?:javascript1\.[0-5]|jscript|livescript))$~', $type) === 1) {
+                unset($attrs['type']);
+            }
+            if (!isset($attrs['src'])) {
+                unset($attrs['charset']);
+            }
+        }
+
+        return $attrs;
     }
 
     /**

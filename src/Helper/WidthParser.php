@@ -12,30 +12,25 @@ final class WidthParser
     /**
      * Parse a CSS width value like "300px" or "50%" into its numeric value and unit.
      *
-     * @param bool $parseFloatToInt When true (default), px values are truncated to integers
-     *                              (matching JS parseInt behavior). Percent values always use float.
+     * Works like MJML's widthParser: everything except percentages is truncated to an integer,
+     * and a value without a number, such as "auto", is returned as the unit.
+     *
+     * @param bool $parseFloatToInt Whether percentages are truncated as well
      * @return array{value: float, unit: string}
      */
     public static function parse(string $width, bool $parseFloatToInt = true): array
     {
-        if (preg_match('/^(\d+(?:\.\d+)?)(px|%|em|rem)?$/', trim($width), $matches)) {
-            $value = (float) $matches[1];
-            $unit = $matches[2] ?? 'px';
+        $width = trim($width);
+        $unit = preg_match('/[\d.,]*(\D*)$/', $width, $matches) === 1 ? $matches[1] : '';
+        $value = (float) $width;
 
-            // JS uses parseInt for px and default; parseFloat for %
-            if ($parseFloatToInt && $unit !== '%') {
-                $value = (float) (int) $value;
-            }
-
-            return [
-                'value' => $value,
-                'unit' => $unit,
-            ];
+        if ($unit !== '%' || $parseFloatToInt) {
+            $value = (float) (int) $value;
         }
 
         return [
-            'value' => 0.0,
-            'unit' => 'px',
+            'value' => $value,
+            'unit' => $unit === '' ? 'px' : $unit,
         ];
     }
 }

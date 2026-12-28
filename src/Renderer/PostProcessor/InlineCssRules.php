@@ -4,31 +4,38 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Renderer\PostProcessor;
 
+use MjmlPHP\Helper\CssRuleParser;
+
 /**
  * @internal
  */
 final class InlineCssRules
 {
     /**
+     * The rules that can be inlined, one entry per selector, in source order.
+     *
      * @return list<array{selector: string, declarations: list<array{string, string, bool}>, specificity: array{int, int, int}, order: int}>
      */
     public static function compile(string $css): array
     {
-        $css = preg_replace('/@charset "[^"]++";/', '', $css) ?? $css;
-        $css = preg_replace('/@media [^{]*+{([^{}]++|{[^{}]*+})*+}/', '', $css) ?? $css;
-        $css = rtrim(self::clean($css), '}');
         $rules = [];
 
-        // Delimiter splitting and quote cleanup preserve the existing inlining semantics.
-        foreach (explode('}', $css) as $order => $block) {
-            $chunks = explode('{', rtrim(self::clean($block), '}'));
-            if (!isset($chunks[1])) {
+        // The last rule may lack its closing brace; an extra one has no effect.
+        foreach (CssRuleParser::parse($css . '}') as $order => $rule) {
+            if ($rule['prelude'] === '' || $rule['prelude'][0] === '@') {
                 continue;
             }
 
-            $declarations = self::parseDeclarations($chunks[1]);
-            foreach (explode(',', trim($chunks[0])) as $selector) {
+            $declarations = self::parseDeclarations($rule['body']);
+            if ($declarations === []) {
+                continue;
+            }
+
+            foreach (CssRuleParser::splitSelectors($rule['prelude']) as $selector) {
                 $selector = trim($selector);
+                if ($selector === '') {
+                    continue;
+                }
                 $rules[] = [
                     'selector' => $selector,
                     'declarations' => $declarations,
@@ -38,49 +45,32 @@ final class InlineCssRules
             }
         }
 
-        usort($rules, static fn(array $a, array $b): int => ($a['specificity'] <=> $b['specificity']) ?: ($a['order'] <=> $b['order']));
-
         return $rules;
     }
 
     /**
-     * @return list<array{string, string, bool}>
+     * @return list<array{string, string, bool}> Name, value, and whether it is important
      */
     public static function parseDeclarations(string $style): array
     {
-        $parts = explode(';', rtrim(self::clean($style), ';'));
-        $removed = [];
-        $count = \count($parts);
-        for ($index = 0; $index < $count; $index++) {
-            $parts[$index] = trim($parts[$index]);
-            if (isset($parts[$index + 1]) && str_starts_with(trim($parts[$index + 1]), 'base64,')) {
-                $parts[$index] .= ';' . trim($parts[$index + 1]);
-                $removed[$index + 1] = true;
-            }
-        }
-
         $declarations = [];
-        foreach ($parts as $index => $part) {
-            if (isset($removed[$index]) || !str_contains($part, ':')) {
-                continue;
-            }
-            [$name, $value] = explode(':', $part, 2);
-            $value = trim($value);
-            if ($value !== '') {
-                $declarations[] = [trim($name), $value, stripos($value, '!important') !== false];
+        foreach (CssRuleParser::parseDeclarations(self::removeComments($style)) as [$name, $value]) {
+            $value = preg_replace('/\s*[\r\n]+\s*/', ' ', $value) ?? $value;
+            if ($name !== '' && $value !== '') {
+                $declarations[] = [$name, $value, preg_match('/!\s*important$/i', $value) === 1];
             }
         }
 
         return $declarations;
     }
 
-    private static function clean(string $value): string
+    private static function removeComments(string $css): string
     {
-        $value = str_replace(["\r", "\n", "\t", '"'], ['', '', ' ', "'"], $value);
-        $value = preg_replace('|/\*.*?\*/|', '', $value) ?? $value;
-        $value = preg_replace('/\s\s+/', ' ', $value) ?? $value;
+        if (!str_contains($css, '/*')) {
+            return $css;
+        }
 
-        return trim($value);
+        return preg_replace('~(?:"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\')(*SKIP)(*FAIL)|/\*[\s\S]*?\*/~', '', $css) ?? $css;
     }
 
     /**
@@ -88,14 +78,19 @@ final class InlineCssRules
      */
     private static function specificity(string $selector): array
     {
-        $ids = preg_match_all('/#/', $selector);
-        $classes = preg_match_all('/(?:\.\w+|\[\w+|:(?:link|visited|active|hover|focus|lang|target|enabled|disabled|checked|indeterminate|root|nth-child|nth-last-child|nth-of-type|nth-last-of-type|first-child|last-child|first-of-type|last-of-type|only-child|only-of-type|empty|contains))/i', $selector);
-        $types = preg_match_all('/(?:(?:^|[\s+>~]+)\w+|:{1,2}(?:after|before|first-letter|first-line|selection))/i', $selector);
+        // Attribute values and names are not selectors of their own.
+        $selector = preg_replace('/\[(?:"[^"]*"|\'[^\']*\'|[^\]"\'])*\]/', '[a]', $selector) ?? $selector;
 
-        if ($ids === false || $classes === false || $types === false) {
+        $ids = preg_match_all('/#/', $selector);
+        $classes = preg_match_all('/\.-?\w|\[/', $selector);
+        $pseudos = preg_match_all('/:{1,2}(?!not\()[a-z-]+/i', $selector);
+        $types = preg_match_all('/(?:^|[\s+>~(,])[a-z]/i', $selector);
+
+        if ($ids === false || $classes === false || $pseudos === false || $types === false) {
             throw new \RuntimeException('Failed to calculate specificity based on selector.');
         }
 
-        return [$ids, $classes, $types];
+        // juice, which MJML uses, counts pseudo-classes like types.
+        return [$ids, $classes, $pseudos + $types];
     }
 }

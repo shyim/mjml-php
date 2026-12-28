@@ -94,7 +94,7 @@ final readonly class ColumnLayout
             return self::jsNumberString(self::normalizeUnitValue($percent)) . '%';
         }
 
-        if ($width === null) {
+        if ($width === null || $width === '') {
             return ((int) (100 / max($nonRawSiblings, 1))) . '%';
         }
 
@@ -372,7 +372,7 @@ final readonly class ColumnLayout
     }
 
     /** Format a float like JavaScript's Number.prototype.toString(). */
-    private static function jsNumberString(float $value): string
+    public static function jsNumberString(float $value): string
     {
         if ($value == 0.0) {
             return '0';

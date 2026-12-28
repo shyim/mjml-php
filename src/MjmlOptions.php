@@ -16,8 +16,10 @@ final readonly class MjmlOptions
     /**
      * @param array<string, string> $fonts Font name => URL map
      * @param list<string>|null $includePath Additional root directories allowed for mj-include
-     * @param array<string, mixed>|null $minifyOptions htmlnano-compatible options (collapseWhitespace, minifyCss/minifyCSS, removeEmptyAttributes, removeComments)
-     * @param array<string, mixed>|null $juiceOptions CSS inliner options (applyStyleTags, removeStyleTags)
+     * @param array<string, mixed>|null $minifyOptions htmlnano-compatible options, see the README
+     * @param array<string, mixed>|null $juiceOptions juice-compatible options for inlining CSS, see the README
+     * @param array<string, array{start: string, end: string}>|null $juicePreserveTags Code that styles must not be inlined into: name => regular expressions (without delimiters) of its start and end
+     * @param list<string> $allowedUrlSchemes Schemes allowed in links and images besides http, https, mailto, tel, sms, ftp and cid, such as `whatsapp`
      * @param (callable(string, \MjmlPHP\Context\GlobalContext, MjmlOptions): string)|null $skeleton Custom HTML skeleton builder
      * @param array<mixed>|null $templateSyntax Template delimiters protected inside CSS, and in text when styles are inlined or HTML attributes applied
      */
@@ -46,5 +48,7 @@ final readonly class MjmlOptions
         public bool $sanitizeStyles = false,
         public ?array $templateSyntax = null,
         public bool $allowMixedSyntax = false,
+        public ?array $juicePreserveTags = null,
+        public array $allowedUrlSchemes = [],
     ) {}
 }

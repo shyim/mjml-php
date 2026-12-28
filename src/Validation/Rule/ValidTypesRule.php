@@ -105,7 +105,8 @@ final class ValidTypesRule implements ValidationRuleInterface
 
     private function validateInteger(string $value): ?string
     {
-        if (preg_match('/^\d+$/', $value)) {
+        // MJML only looks for a digit, so "10px" and "1.5" pass as well
+        if (preg_match('/\d/', $value)) {
             return null;
         }
 

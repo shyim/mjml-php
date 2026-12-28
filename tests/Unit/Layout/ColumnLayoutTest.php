@@ -28,13 +28,13 @@ final class ColumnLayoutTest extends TestCase
             ['width' => '50%', 'mobileWidth' => 'mobileWidth'], new RenderContext(nonRawSiblings: 2), 20,
             '280px', '300px', 'mj-column-per-50', '50', '50%',
         ];
-        yield 'fractional pixel widths round only for Outlook and classes' => [
+        yield 'pixel widths lose their fraction' => [
             ['width' => '100.5px', 'mobileWidth' => 'mobileWidth'], new RenderContext(nonRawSiblings: 2), 0,
-            '100.5px', '101px', 'mj-column-px-101', '101', '16.75%',
+            '100px', '100px', 'mj-column-px-100', '100', '16.666667%',
         ];
         yield 'fractional insets' => [
             ['width' => '100.5px'], new RenderContext(), 20.5,
-            '80px', '101px', 'mj-column-px-101', '101', '100%',
+            '79.5px', '100px', 'mj-column-px-100', '100', '100%',
         ];
         yield 'zero siblings fall back to a single column' => [
             ['mobileWidth' => 'mobileWidth'], new RenderContext(), 0,
@@ -44,9 +44,9 @@ final class ColumnLayoutTest extends TestCase
             ['mobileWidth' => 'mobileWidth'], new RenderContext(nonRawSiblings: 3, isInGroup: true), 0,
             '200px', '200px', 'mj-column-per-33-333333333333336', '33.333333333333336', '33%',
         ];
-        yield 'empty explicit width retains the mobile fallback distinction' => [
+        yield 'empty width counts as missing' => [
             ['width' => '', 'mobileWidth' => 'mobileWidth'], new RenderContext(nonRawSiblings: 2), 0,
-            '300px', '300px', 'mj-column-per-50', '50', '0%',
+            '300px', '300px', 'mj-column-per-50', '50', '50%',
         ];
         yield 'zero pixel width' => [
             ['width' => '0px', 'mobileWidth' => 'mobileWidth'], new RenderContext(nonRawSiblings: 2), 0,
@@ -86,12 +86,12 @@ final class ColumnLayoutTest extends TestCase
     public static function oddGutterProvider(): iterable
     {
         $positions = [
-            ['ltr', 0, 198, '0px 3px 0px 0px', '0% 0% 0.416667% 0%'],
+            ['ltr', 0, 197, '0px 3px 0px 0px', '0% 0% 0.416667% 0%'],
             ['ltr', 1, 197, '0px 3px 0px 2px', '0.416667% 0% 0.416667% 0%'],
-            ['ltr', 2, 197, '0px 0px 0px 2px', '0.416667% 0% 0% 0%'],
-            ['rtl', 0, 198, '0px 0px 0px 3px', '0% 0% 0.416667% 0%'],
+            ['ltr', 2, 196, '0px 0px 0px 2px', '0.416667% 0% 0% 0%'],
+            ['rtl', 0, 197, '0px 0px 0px 3px', '0% 0% 0.416667% 0%'],
             ['rtl', 1, 197, '0px 2px 0px 3px', '0.416667% 0% 0.416667% 0%'],
-            ['rtl', 2, 197, '0px 2px 0px 0px', '0.416667% 0% 0% 0%'],
+            ['rtl', 2, 196, '0px 2px 0px 0px', '0.416667% 0% 0% 0%'],
         ];
         foreach ($positions as [$direction, $index, $width, $desktopPadding, $mobilePadding]) {
             foreach ([false, true] as $group) {
@@ -125,8 +125,8 @@ final class ColumnLayoutTest extends TestCase
             ),
         );
 
-        self::assertSame('200.5px', $layout->getChildContainerWidth());
-        self::assertSame('201px', $layout->getWidthAsPixel());
+        self::assertSame('200px', $layout->getChildContainerWidth());
+        self::assertSame('200px', $layout->getWidthAsPixel());
         self::assertSame([
             'className' => 'mj-column-px-' . $width,
             'width' => (string) $width,
@@ -139,7 +139,7 @@ final class ColumnLayoutTest extends TestCase
         self::assertSame($desktopPadding, $layout->getDesktopPadding());
         self::assertSame(['padding' => $desktopPadding], $layout->getOutlookGutterStyles());
         self::assertSame(['padding' => $group ? $desktopPadding : $mobilePadding], $layout->getMobileGutterStyles());
-        self::assertSame($group ? ($width === 198 ? '33%' : '32.833333%') : '33.416667%', $layout->getMobileWidth());
+        self::assertSame($group ? ($width === 197 ? '32.833333%' : '32.666667%') : '33.333333%', $layout->getMobileWidth());
     }
 
     /** @return iterable<string, array{?string, bool}> */
@@ -206,7 +206,7 @@ final class ColumnLayoutTest extends TestCase
             'width' => '0',
             'unit' => 'px',
         ], $layout->getWidthClass());
-        self::assertSame('101px', $layout->getWidthAsPixel());
+        self::assertSame('100px', $layout->getWidthAsPixel());
         self::assertSame('0%', $layout->getMobileWidth());
     }
 }

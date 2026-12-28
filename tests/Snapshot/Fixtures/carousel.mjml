@@ -1,0 +1,35 @@
+<mjml>
+  <mj-body>
+    <mj-section>
+      <mj-column>
+        <mj-carousel tb-hover-border-color="#ff0000" tb-selected-border-color="#00ff00" icon-width="30px">
+          <mj-carousel-image src="https://example.com/1.jpg" href="https://example.com/one" title="One" alt="First" thumbnails-src="https://example.com/1-small.jpg" css-class="first" />
+          <mj-carousel-image src="https://example.com/2.jpg" href="https://example.com/two" rel="nofollow" title="Two" alt="Second" />
+          <mj-carousel-image src="https://example.com/3.jpg" />
+        </mj-carousel>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column>
+        <mj-carousel thumbnails="hidden" border-radius="0px" padding="10px">
+          <mj-carousel-image src="https://example.com/1.jpg" />
+          <mj-carousel-image src="https://example.com/2.jpg" />
+        </mj-carousel>
+      </mj-column>
+      <mj-column>
+        <mj-carousel thumbnails="supported" tb-border="1px solid #cccccc" tb-border-radius="4px">
+          <mj-carousel-image src="https://example.com/1.jpg" />
+          <mj-carousel-image src="https://example.com/2.jpg" />
+          <mj-carousel-image src="https://example.com/3.jpg" />
+        </mj-carousel>
+      </mj-column>
+    </mj-section>
+    <mj-section>
+      <mj-column width="50%">
+        <mj-carousel tb-width="60px">
+          <mj-carousel-image src="https://example.com/1.jpg" />
+        </mj-carousel>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

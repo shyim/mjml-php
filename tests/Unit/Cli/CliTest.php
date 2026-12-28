@@ -200,22 +200,163 @@ final class CliTest extends TestCase
         self::assertStringContainsString('Failed to read input file:', $result['stderr']);
     }
 
-    public function testUnexpectedExtraArgumentFails(): void
+    public function testRendersSeveralInputsIntoADirectory(): void
     {
-        $input = $this->createTempDir() . '/input.mjml';
-        file_put_contents($input, $this->mjml('Hi'));
+        $tmpDir = $this->createTempDir();
+        file_put_contents($tmpDir . '/a.mjml', $this->mjml('First'));
+        file_put_contents($tmpDir . '/b.mjml', $this->mjml('Second'));
 
-        $result = $this->runCli([$input, $input]);
+        $result = $this->runCli([$tmpDir . '/a.mjml', $tmpDir . '/b.mjml', '-o', $tmpDir . '/build']);
+
+        self::assertSame(0, $result['exit'], $result['stderr']);
+        self::assertStringContainsString('First', (string) file_get_contents($tmpDir . '/build/a.html'));
+        self::assertStringContainsString('Second', (string) file_get_contents($tmpDir . '/build/b.html'));
+    }
+
+    public function testKeepsRenderingWhenOneOfSeveralInputsFails(): void
+    {
+        $tmpDir = $this->createTempDir();
+        file_put_contents($tmpDir . '/a.mjml', '<mjml></mjml>');
+        file_put_contents($tmpDir . '/b.mjml', $this->mjml('Second'));
+
+        $result = $this->runCli([$tmpDir . '/a.mjml', $tmpDir . '/b.mjml']);
 
         self::assertSame(1, $result['exit']);
-        self::assertStringContainsString('Unexpected extra argument:', $result['stderr']);
+        self::assertStringContainsString($tmpDir . '/a.mjml: MJML render failed:', $result['stderr']);
+        self::assertStringContainsString("<!-- FILE: {$tmpDir}/b.mjml -->", $result['stdout']);
+        self::assertStringContainsString('Second', $result['stdout']);
+    }
+
+    public function testSeveralInputsNeedDistinctFilesInADirectory(): void
+    {
+        $tmpDir = $this->createTempDir();
+        mkdir($tmpDir . '/sub');
+        foreach (['a.mjml', 'sub/a.mjml'] as $file) {
+            file_put_contents($tmpDir . '/' . $file, $this->mjml('Hi'));
+        }
+        file_put_contents($tmpDir . '/out.html', '');
+        $inputs = [$tmpDir . '/a.mjml', $tmpDir . '/sub/a.mjml'];
+
+        $file = $this->runCli([...$inputs, '-o', $tmpDir . '/out.html']);
+        self::assertSame(1, $file['exit']);
+        self::assertStringContainsString('The output must be a directory', $file['stderr']);
+
+        $collision = $this->runCli([...$inputs, '-o', $tmpDir . '/build']);
+        self::assertSame(1, $collision['exit']);
+        self::assertStringContainsString('would both be written to', $collision['stderr']);
+    }
+
+    public function testValidateChecksWithoutRendering(): void
+    {
+        $tmpDir = $this->createTempDir();
+        file_put_contents($tmpDir . '/good.mjml', $this->mjml('Hi'));
+        file_put_contents($tmpDir . '/bad.mjml', '<mjml><mj-body><mj-text>x</mj-text></mj-body></mjml>');
+
+        $good = $this->runCli(['--validate', $tmpDir . '/good.mjml']);
+        self::assertSame(['stdout' => '', 'stderr' => '', 'exit' => 0], $good);
+
+        $both = $this->runCli(['--validate', $tmpDir . '/good.mjml', $tmpDir . '/bad.mjml']);
+        self::assertSame(1, $both['exit']);
+        self::assertSame('', $both['stdout']);
+        self::assertStringContainsString('bad.mjml: Line 1: mj-text cannot be used inside mj-body', $both['stderr']);
+    }
+
+    public function testSetsRenderOptions(): void
+    {
+        $mjml = '<mjml><mj-head><mj-style inline="inline">.x { color: red !important }</mj-style></mj-head><mj-body><mj-section><mj-column>'
+            . '<mj-text css-class="x" font-family="Acme">Hi</mj-text><mj-button href="myapp://open">Go</mj-button>'
+            . '</mj-column></mj-section></mj-body></mjml>';
+
+        $result = $this->runCli([
+            '--config.printerSupport', 'true',
+            '--config.fonts', '{"Acme": "https://example.com/acme.css"}',
+            '--config.juiceOptions={"preserveImportant": true}',
+            '--config.allowedUrlSchemes', 'myapp',
+        ], $mjml);
+
+        self::assertSame(0, $result['exit'], $result['stderr']);
+        self::assertStringContainsString('@media only print', $result['stdout']);
+        self::assertStringContainsString('https://example.com/acme.css', $result['stdout']);
+        self::assertStringContainsString('color: red !important', $result['stdout']);
+        self::assertStringContainsString('href="myapp://open"', $result['stdout']);
+
+        foreach ([['--config.minify', 'maybe'], ['--config.fonts', '{'], ['--config.nope', '1']] as $arguments) {
+            self::assertSame(1, $this->runCli($arguments, $mjml)['exit']);
+        }
+    }
+
+    public function testPrintsWarnings(): void
+    {
+        $result = $this->runCli(['--config.minifyOptions', '{"minifySvg": true}'], '<mjml><mj-body><mj-section><mj-column>'
+            . '<mj-button href="myapp://open">Go</mj-button></mj-column></mj-section></mj-body></mjml>');
+
+        self::assertSame(0, $result['exit']);
+        self::assertStringContainsString('Warning: Ignored the unsupported key "minifySvg" in minifyOptions.', $result['stderr']);
+        self::assertStringContainsString('Warning: Replaced the href "myapp://open" of <mj-button>', $result['stderr']);
+    }
+
+    public function testReadsConfigFile(): void
+    {
+        $tmpDir = $this->createTempDir();
+        file_put_contents($tmpDir . '/.mjmlconfig', json_encode([
+            'packages' => ['./components/MjThing.js'],
+            'options' => ['minify' => true, 'language' => 'de', 'minifyOptions' => ['removeEmptyAttributes' => true]],
+        ]));
+
+        $result = $this->runCli(['--lang', 'fr'], $this->mjml('Hi'), $tmpDir);
+        self::assertSame(0, $result['exit'], $result['stderr']);
+        self::assertStringStartsWith('<!doctype html><html lang="fr"', $result['stdout']);
+        self::assertStringContainsString('Ignored the package "./components/MjThing.js"', $result['stderr']);
+
+        $without = $this->runCli(['--no-mjmlconfig'], $this->mjml('Hi'), $tmpDir);
+        self::assertStringContainsString('lang="und"', $without['stdout']);
+
+        $missing = $this->runCli(['--mjmlconfig', $tmpDir . '/missing'], $this->mjml('Hi'));
+        self::assertSame(1, $missing['exit']);
+        self::assertStringContainsString('Failed to read config file', $missing['stderr']);
+    }
+
+    public function testWatchRendersAgainWhenAnIncludeChanges(): void
+    {
+        $tmpDir = $this->createTempDir();
+        $output = $tmpDir . '/out.html';
+        file_put_contents($tmpDir . '/part.html', 'before');
+        file_put_contents($tmpDir . '/in.mjml', '<mjml><mj-body><mj-raw>x</mj-raw><mj-include path="part.html" type="html" /></mj-body></mjml>');
+
+        $process = proc_open(
+            [PHP_BINARY, $this->bin, $tmpDir . '/in.mjml', '--watch', '--process-includes', '-o', $output],
+            [['pipe', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+
+        try {
+            self::assertTrue($this->waitForContents($output, 'before'));
+            file_put_contents($tmpDir . '/part.html', 'after');
+            self::assertTrue($this->waitForContents($output, 'after'));
+        } finally {
+            proc_terminate($process);
+            proc_close($process);
+        }
+    }
+
+    private function waitForContents(string $file, string $expected): bool
+    {
+        for ($i = 0; $i < 100; $i++) {
+            if (is_file($file) && str_contains((string) file_get_contents($file), $expected)) {
+                return true;
+            }
+            usleep(100_000);
+        }
+
+        return false;
     }
 
     /**
      * @param list<string> $args
      * @return array{stdout: string, stderr: string, exit: int}
      */
-    private function runCli(array $args, ?string $stdin = null): array
+    private function runCli(array $args, ?string $stdin = null, ?string $directory = null): array
     {
         $command = array_merge([PHP_BINARY, $this->bin], $args);
         $descriptors = [
@@ -224,7 +365,7 @@ final class CliTest extends TestCase
             2 => ['pipe', 'w'],
         ];
 
-        $process = proc_open($command, $descriptors, $pipes);
+        $process = proc_open($command, $descriptors, $pipes, $directory);
         self::assertIsResource($process, 'Could not start CLI process.');
 
         if ($stdin !== null) {

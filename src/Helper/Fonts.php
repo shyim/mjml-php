@@ -23,6 +23,9 @@ final class Fonts
             return '';
         }
 
+        // Text between two quotes, which includes every style attribute
+        $attributeValues = \array_slice(explode('"', $content), 1, -1);
+        $declarations = preg_split('/[;}]/', implode(';', $inlineStyles)) ?: [];
         $toImport = [];
 
         foreach ($fonts as $name => $url) {
@@ -33,19 +36,8 @@ final class Fonts
                 continue;
             }
 
-            // Check if font is used in the content or inline styles
-            $needle = $name;
-
-            if (str_contains($content, $needle)) {
+            if (self::isUsed($name, $attributeValues) || self::isUsed($name, $declarations)) {
                 $toImport[$name] = $url;
-                continue;
-            }
-
-            foreach ($inlineStyles as $style) {
-                if (str_contains($style, $needle)) {
-                    $toImport[$name] = $url;
-                    break;
-                }
             }
         }
 
@@ -69,6 +61,24 @@ final class Fonts
             . "{$imports}"
             . "        </style>\n"
             . "    <!--<![endif]-->";
+    }
+
+    /**
+     * Whether the font is named in a font-family, regardless of case.
+     *
+     * @param list<string> $texts
+     */
+    private static function isUsed(string $name, array $texts): bool
+    {
+        foreach ($texts as $text) {
+            $position = stripos($text, 'font-family:');
+
+            if ($position !== false && stripos($text, $name, $position) !== false) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

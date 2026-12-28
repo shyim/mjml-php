@@ -89,13 +89,14 @@ final class MjSocialElement extends BodyComponent
         $socialNetwork = SocialNetworks::get($this->getAttribute('name') ?? '') ?? [];
         $href = $this->getAttribute('href');
 
-        if ($href !== null && isset($socialNetwork['share-url'])) {
+        if ($href !== null && $href !== '' && isset($socialNetwork['share-url'])) {
             $href = str_replace('[[URL]]', $href, $socialNetwork['share-url']);
         }
 
         $attrs = [];
         foreach (['icon-size', 'icon-height', 'srcset', 'sizes', 'src', 'background-color'] as $attr) {
-            $attrs[$attr] = $this->getAttribute($attr) ?: ($socialNetwork[$attr] ?? null);
+            $value = $this->getAttribute($attr);
+            $attrs[$attr] = $value !== null && $value !== '' ? $value : ($socialNetwork[$attr] ?? null);
         }
 
         return array_merge(['href' => $href], $attrs);
@@ -125,7 +126,7 @@ final class MjSocialElement extends BodyComponent
             'icon' => [
                 'padding' => $this->getAttribute('icon-padding'),
                 'font-size' => '0',
-                'height' => $iconHeight ?: $iconSize,
+                'height' => $iconHeight ?? $iconSize,
                 'vertical-align' => 'middle',
                 'width' => $iconSize,
             ],
@@ -159,7 +160,7 @@ final class MjSocialElement extends BodyComponent
         $iconSize = $social['icon-size'] ?? '20px';
         $srcset = $social['srcset'] ?? null;
         $sizes = $social['sizes'] ?? null;
-        $hasLink = $this->getAttribute('href') !== null;
+        $hasLink = ($this->getAttribute('href') ?? '') !== '';
 
         $imgAttrs = [
             'alt' => $this->getAttribute('alt'),
@@ -214,7 +215,7 @@ final class MjSocialElement extends BodyComponent
 
         $social = $this->getSocialAttributes();
         $href = $social['href'];
-        $hasLink = $this->getAttribute('href') !== null;
+        $hasLink = ($this->getAttribute('href') ?? '') !== '';
 
         if ($hasLink) {
             $textHtml = '<a'
