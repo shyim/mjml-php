@@ -87,7 +87,7 @@ final class InlineCssRules
         $types = preg_match_all('/(?:^|[\s+>~(,])[a-z]/i', $selector);
 
         if ($ids === false || $classes === false || $pseudos === false || $types === false) {
-            throw new \RuntimeException('Failed to calculate specificity based on selector.');
+            throw new \MjmlPHP\RenderException('Failed to calculate specificity based on selector.');
         }
 
         // juice, which MJML uses, counts pseudo-classes like types.

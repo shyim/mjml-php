@@ -51,6 +51,7 @@ This release targets MJML 5.4.1.
 - The remaining `juiceOptions` and `minifyOptions` keys, and the `juicePreserveTags` option ([#61](https://github.com/shyim/mjml-php/issues/61))
 - Command line tool: several inputs with an output directory, `--watch`, `--validate`, `--config.<name>`, and `.mjmlconfig` ([#62](https://github.com/shyim/mjml-php/issues/62))
 - Snapshot test for `mj-carousel` ([#49](https://github.com/shyim/mjml-php/issues/49))
+- Security policy with a private way to report vulnerabilities
 - `mj-raw` inside `mj-head`
 - `mj-raw` inside `mj-accordion`, `mj-accordion-element`, `mj-group`, and `mj-social`, and `mj-hero` inside `mj-wrapper`, now pass strict validation
 - Full CSS selector support in `mj-html-attributes` (combinators, selector lists, pseudo-classes, and attribute selectors)
@@ -63,6 +64,7 @@ This release targets MJML 5.4.1.
 - MJML is read by a built-in tolerant parser instead of libxml
 - CSS inlining and `mj-html-attributes` edit the rendered HTML in place, so everything else stays as written. The inliner is built in and based on `symfony/css-selector` instead of `tijsverkoyen/css-to-inline-styles`
 - 3-digit hex colors are expanded to 6 digits (`#abc` becomes `#aabbcc`), as MJML does for Outlook
+- Composer downloads no longer contain the tests and development files
 - Snapshot tests and the CI drift check target MJML 5.4.1
 
 ### Fixed
@@ -98,6 +100,8 @@ This release targets MJML 5.4.1.
 - `mj-html-attributes` can target `<body>` and supports more selectors ([#53](https://github.com/shyim/mjml-php/issues/53))
 - Empty attributes, fractional sizes, font name case, carousel thumbnails, and `file-start` placement match MJML ([#50](https://github.com/shyim/mjml-php/issues/50), [#51](https://github.com/shyim/mjml-php/issues/51), [#56](https://github.com/shyim/mjml-php/issues/56), [#58](https://github.com/shyim/mjml-php/issues/58), [#59](https://github.com/shyim/mjml-php/issues/59))
 - Strict validation accepts the `mj-table` values that MJML accepts, such as `cellpadding="10px"` ([#60](https://github.com/shyim/mjml-php/issues/60))
+- Reaching a PCRE limit on very large templates throws instead of dropping content, and long attribute values such as inline images no longer reach it when PCRE's JIT is off
+- Errors while inlining CSS are a `RenderException`, so catching `MjmlException` covers them
 - Malformed templates no longer leave memory behind in long-running processes
 - Rendering no longer resets the caller's `libxml_use_internal_errors()` setting
 - The `mj-carousel` fallback and `mj-navbar` conditional comments render correctly in Outlook

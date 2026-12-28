@@ -48,11 +48,11 @@ final class MarkupReader
                 continue;
             }
 
-            if ($this->match('/\G<!--([\s\S]*?)-->/', $match)) {
+            if ($this->match('/\G<!--((?:[^-]++|-(?!->))*+)-->/', $match)) {
                 return ['type' => 'comment', 'text' => $match[1], 'line' => $this->lineAt($start)];
             }
 
-            if ($this->match('/\G<!\[CDATA\[([\s\S]*?)\]\]>/', $match)) {
+            if ($this->match('/\G<!\[CDATA\[((?:[^\]]++|\](?!\]>))*+)\]\]>/', $match)) {
                 return ['type' => 'text', 'text' => $match[1], 'line' => $this->lineAt($start)];
             }
 
@@ -101,14 +101,14 @@ final class MarkupReader
     {
         $start = $this->position;
         $names = implode('|', array_map(static fn(string $parent): string => preg_quote($parent, '~'), [$name, ...array_unique($parents)]));
-        $pattern = '~<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?(?:php\b|=)[\s\S]*?\?>'
+        $pattern = '~<!--(?:[^-]++|-(?!->))*+-->|<!\[CDATA\[(?:[^\]]++|\](?!\]>))*+\]\]>|<\?(?:php\b|=)(?:[^?]++|\?(?!>))*+\?>'
             . "|</(?<close>{$names})(?=[\\s>])[^>]*+>"
-            . "|<(?<open>{$names})(?=[\\s/>])(?:\"[^\"]*+\"|'[^']*+'|[^>\"'])*+>~i";
+            . "|<(?<open>{$names})(?=[\\s/>])(?:\"[^\"]*+\"|'[^']*+'|[^>\"']++)*+>~i";
 
         $this->rawText = null;
         /** @var array<string, int> $depths Open elements inside the content, by name */
         $depths = [];
-        while (preg_match($pattern, $this->markup, $match, \PREG_OFFSET_CAPTURE | \PREG_UNMATCHED_AS_NULL, $this->position) === 1) {
+        while (($found = preg_match($pattern, $this->markup, $match, \PREG_OFFSET_CAPTURE | \PREG_UNMATCHED_AS_NULL, $this->position)) === 1) {
             [$source, $offset] = $match[0];
             $source = (string) $source;
 
@@ -129,6 +129,7 @@ final class MarkupReader
             $this->position = $offset + \strlen($source);
         }
 
+        $this->assertMatched($found);
         $this->position = \strlen($this->markup);
 
         return '';
@@ -183,12 +184,26 @@ final class MarkupReader
      */
     private function match(string $pattern, ?array &$match): bool
     {
-        if (preg_match($pattern, $this->markup, $match, 0, $this->position) !== 1) {
+        $found = preg_match($pattern, $this->markup, $match, 0, $this->position);
+        $this->assertMatched($found);
+        if ($found !== 1) {
             return false;
         }
         $this->position += \strlen($match[0]);
 
         return true;
+    }
+
+    /**
+     * Running into a PCRE limit must not look like the end of the markup, which would drop content.
+     *
+     * @phpstan-assert int $found
+     */
+    private function assertMatched(int|false $found): void
+    {
+        if ($found === false) {
+            throw new ParseException('Cannot read the MJML markup: ' . preg_last_error_msg() . '.');
+        }
     }
 
     private function lineAt(int $offset): int
