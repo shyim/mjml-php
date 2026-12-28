@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MjmlPHP\Renderer\PostProcessor;
 
 use MjmlPHP\Helper\TemplateSyntax;
+use MjmlPHP\RenderException;
 
 /**
  * An HTML document that is queried through a DOM but edited as text.
@@ -23,6 +24,9 @@ final class HtmlSource
     private const VOID_ELEMENTS = [
         'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr',
     ];
+
+    /** Character class content: plain text in attribute values such as styles, URLs, and base64 data. */
+    private const PLAIN = '\w\s+/=;:,.#-';
 
     private readonly \DOMDocument $document;
 
@@ -50,15 +54,18 @@ final class HtmlSource
     public function __construct(private readonly string $html, array $syntaxes = [], array $preserved = [])
     {
         $code = implode('|', [...$preserved, ...TemplateSyntax::expressionPatterns($syntaxes)]);
-        $value = "\"(?:{$code}|[^\"])*+\"|'(?:{$code}|[^'])*+'";
+        // Characters no expression starts with are read in one step, or long values run into the PCRE limits.
+        $prefixes = implode('', array_map(static fn(array $syntax): string => $syntax['prefix'][0], $syntaxes));
+        $plain = $preserved === [] && preg_match('~[' . self::PLAIN . ']~', $prefixes) !== 1 ? '[' . self::PLAIN . ']++|' : '';
+        $value = "\"(?:{$plain}{$code}|[^\"])*+\"|'(?:{$plain}{$code}|[^'])*+'";
         $this->attributePattern = "~(?:{$code})(*SKIP)(*FAIL)|([^\\s=>\"'/]+)(?:\\s*+=\\s*+({$value}|[^\\s>\"']++))?~i";
 
         // Content before the doctype would make the parser open the body too early.
         $start = preg_match('/<!doctype\b/i', $html, $match, \PREG_OFFSET_CAPTURE) === 1 ? $match[0][1] : 0;
         $markup = $this->index(
-            "~<!--[\\s\\S]*?-->"
+            "~<!--(?:[^-]++|-(?!->))*+-->"
             . "|(?<code>{$code})"
-            . '|<(?<raw>style|script|textarea|title)\b(?:' . $value . '|[^>"\'])*+>(?<text>[\s\S]*?)</(?P=raw)\s*+>'
+            . '|<(?<raw>style|script|textarea|title)\b(?:' . $value . '|[^>"\'])*+>(?<text>(?:[^<]++|<(?!/(?P=raw)\s*+>))*+)</(?P=raw)\s*+>'
             . "|</(?<end>[a-z][^\\s/>]*+)[^>]*+>"
             . "|<(?<start>[a-z][^\\s/>]*+)(?:{$code}|{$value}|[^>\"'])*+>~i",
             $start,
@@ -159,7 +166,7 @@ final class HtmlSource
     {
         $count = preg_match_all($pattern, $this->html, $matches, \PREG_SET_ORDER | \PREG_OFFSET_CAPTURE | \PREG_UNMATCHED_AS_NULL, $start);
         if ($count === false) {
-            throw new \RuntimeException('Failed to read the rendered HTML: ' . preg_last_error_msg());
+            throw new RenderException('Failed to read the rendered HTML: ' . preg_last_error_msg());
         }
 
         $markup = '';

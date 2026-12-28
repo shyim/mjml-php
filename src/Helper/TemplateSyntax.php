@@ -103,7 +103,7 @@ final class TemplateSyntax
      */
     public static function expressionPatterns(array $syntaxes = []): array
     {
-        $patterns = ['<\?(?:php\b|=)[\s\S]*?(?:\?>|\z)'];
+        $patterns = ['<\?(?:php\b|=)(?:[^?]++|\?(?!>))*+(?:\?>|\z)'];
         foreach ([...$syntaxes, ...self::defaultSyntaxes(), ...self::BLOCK_SYNTAXES] as $syntax) {
             $prefix = preg_quote($syntax['prefix'], '~');
             $suffix = preg_quote($syntax['suffix'], '~');
