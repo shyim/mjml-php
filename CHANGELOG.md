@@ -20,8 +20,19 @@ This release targets MJML 5.4.1.
     - `thumbnails` and `tb-width` on `mj-carousel-image` (set them on `mj-carousel`)
     - internal attributes that components pass to their children, such as `accordion-font-family`
 - An `mj-include` that cannot be read is now a validation error, so it throws in Strict mode instead of leaving only an HTML comment.
+- Malformed markup no longer throws a `ParseException`. It is read as leniently as in MJML, so use strict validation to catch mistakes. Circular includes still throw.
 - An empty string, or a template without `mj-body`, now throws a `ParseException` at every validation level instead of rendering an empty email.
 - `!important` rules in `<mj-style inline="inline">` now override a component's own styles. Emails that already use them can look different.
+- Rendered HTML can change in these cases:
+  - Fractional `px` widths and gutters are cut off instead of rounded (`300.5px` becomes `300px`).
+  - The CSS class of an `mj-group` with a fractional width is `mj-column-per-33`, not `mj-column-per-33-33`.
+  - Empty attributes mostly count as missing.
+  - A web font is loaded only when a `font-family` names it, not when its name appears in the text.
+  - Carousel thumbnails are 110px wide unless `tb-width` is set, also in multi-column sections.
+  - `mj-raw position="file-start"` moves before the doctype only when it is directly inside `<mjml>`.
+  - Head content from an `mj-include` applies where the include is, so later tags can override it.
+- `mj-html-attributes` is applied after a custom `skeleton` has run, so it also affects the skeleton's HTML.
+- The command line tool reads a `.mjmlconfig` in the current directory if there is one. Pass `--no-mjmlconfig` to ignore it.
 - Custom components must read values that a parent passes through `renderChildren()` with `getAttribute()`. They are no longer in `$this->node->attributes`.
 - Custom components that override `processNode()` must add its new optional `?RenderContext $renderContext = null` parameter.
 - `tijsverkoyen/css-to-inline-styles` is no longer installed. Require it yourself if your project uses it directly.
@@ -35,6 +46,11 @@ This release targets MJML 5.4.1.
 - `printerSupport` option emitting an `@media only print` style block; media queries with identical rule bodies are grouped by selector
 - Exact minification matching MJML 5.4.1's htmlnano + cssnano-preset-lite pipeline for default options (attribute normalization/sorting/deduplication, boolean collapsing, conservative whitespace collapsing, empty attribute removal, CSS and inline-style minification, safe comment stripping, conditional-comment handling); `collapseWhitespace: false` still exposes PHP/JS template whitespace differences
 - HTML beautification approximating MJML's js-beautify formatting (2-space indentation; outer-document indentation/blank lines, embedded CSS formatting, and conditional-comment line breaks can differ from js-beautify)
+- `allowedUrlSchemes` option to allow links such as `whatsapp:` or app links ([#63](https://github.com/shyim/mjml-php/issues/63))
+- `MjmlResult::$warnings`, which lists replaced links and unsupported option keys
+- The remaining `juiceOptions` and `minifyOptions` keys, and the `juicePreserveTags` option ([#61](https://github.com/shyim/mjml-php/issues/61))
+- Command line tool: several inputs with an output directory, `--watch`, `--validate`, `--config.<name>`, and `.mjmlconfig` ([#62](https://github.com/shyim/mjml-php/issues/62))
+- Snapshot test for `mj-carousel` ([#49](https://github.com/shyim/mjml-php/issues/49))
 - `mj-raw` inside `mj-head`
 - `mj-raw` inside `mj-accordion`, `mj-accordion-element`, `mj-group`, and `mj-social`, and `mj-hero` inside `mj-wrapper`, now pass strict validation
 - Full CSS selector support in `mj-html-attributes` (combinators, selector lists, pseudo-classes, and attribute selectors)
@@ -44,7 +60,8 @@ This release targets MJML 5.4.1.
 ### Changed
 - `Mjml::registerComponent()` now throws an `InvalidArgumentException` for classes that extend neither `BodyComponent` nor `HeadComponent`; these could never render
 - Validation rules, tag nesting, and allowed attributes are aligned with MJML 5.4.1
-- CSS inlining uses a built-in inliner based on `symfony/css-selector` instead of `tijsverkoyen/css-to-inline-styles`
+- MJML is read by a built-in tolerant parser instead of libxml
+- CSS inlining and `mj-html-attributes` edit the rendered HTML in place, so everything else stays as written. The inliner is built in and based on `symfony/css-selector` instead of `tijsverkoyen/css-to-inline-styles`
 - 3-digit hex colors are expanded to 6 digits (`#abc` becomes `#aabbcc`), as MJML does for Outlook
 - Snapshot tests and the CI drift check target MJML 5.4.1
 
@@ -74,6 +91,15 @@ This release targets MJML 5.4.1.
 - `fluid-on-mobile="false"` and an empty value on `mj-image` no longer turn fluid mode on ([#42](https://github.com/shyim/mjml-php/issues/42))
 - A template without `mj-body` fails instead of rendering an empty email ([#43](https://github.com/shyim/mjml-php/issues/43))
 - `&amp;` in an `mj-html-attributes` value is no longer escaped twice ([#52](https://github.com/shyim/mjml-php/issues/52))
+- Markup that MJML accepts no longer fails: comments containing `--`, template tags containing `<`, duplicate or unquoted attributes, and unclosed tags ([#44](https://github.com/shyim/mjml-php/issues/44), [#45](https://github.com/shyim/mjml-php/issues/45), [#46](https://github.com/shyim/mjml-php/issues/46))
+- Head content from an `mj-include` is applied in the right order ([#57](https://github.com/shyim/mjml-php/issues/57))
+- `&&` in template expressions in attributes, PHP tags, entities, and whitespace stay as written when styles are inlined ([#47](https://github.com/shyim/mjml-php/issues/47), [#48](https://github.com/shyim/mjml-php/issues/48), [#55](https://github.com/shyim/mjml-php/issues/55))
+- Inline `mj-style` keeps rules with semicolons in URLs or after an `@import` ([#54](https://github.com/shyim/mjml-php/issues/54))
+- `mj-html-attributes` can target `<body>` and supports more selectors ([#53](https://github.com/shyim/mjml-php/issues/53))
+- Empty attributes, fractional sizes, font name case, carousel thumbnails, and `file-start` placement match MJML ([#50](https://github.com/shyim/mjml-php/issues/50), [#51](https://github.com/shyim/mjml-php/issues/51), [#56](https://github.com/shyim/mjml-php/issues/56), [#58](https://github.com/shyim/mjml-php/issues/58), [#59](https://github.com/shyim/mjml-php/issues/59))
+- Strict validation accepts the `mj-table` values that MJML accepts, such as `cellpadding="10px"` ([#60](https://github.com/shyim/mjml-php/issues/60))
+- Malformed templates no longer leave memory behind in long-running processes
+- Rendering no longer resets the caller's `libxml_use_internal_errors()` setting
 - The `mj-carousel` fallback and `mj-navbar` conditional comments render correctly in Outlook
 
 ## [0.2.3] - 2026-12-12
