@@ -290,7 +290,7 @@ try {
 } catch (ValidationException $e) {
     // Markup-level validation failures
 } catch (ParseException $e) {
-    // Circular includes, broken mj-include references, etc.
+    // Malformed markup, missing mj-body, circular includes, etc.
 } catch (MjmlException $e) {
     // Any other library failure
 }

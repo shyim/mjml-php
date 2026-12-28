@@ -63,6 +63,11 @@ final class HtmlAttributeApplier
         $xpath = new \DOMXPath($doc);
 
         foreach ($htmlAttributes as $selector => $attributes) {
+            // Values are MJML source text; serializing the document escapes them again.
+            $attributes = array_map(
+                static fn(string $value): string => html_entity_decode($value, \ENT_QUOTES | \ENT_HTML5, 'UTF-8'),
+                $attributes,
+            );
             $xpathQuery = self::cssToXPath($selector);
 
             if ($xpathQuery === null) {
