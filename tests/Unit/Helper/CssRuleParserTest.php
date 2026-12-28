@@ -61,7 +61,15 @@ final class CssRuleParserTest extends TestCase
     #[DataProvider('rulesProvider')]
     public function testRulesPreserveRawBytesAndCompletedPrefixes(string $css, array $expected): void
     {
-        self::assertSame($expected, CssRuleParser::parse($css));
+        self::assertSame($expected, array_map(
+            static fn(array $rule): array => ['prelude' => $rule['prelude'], 'raw' => $rule['raw']],
+            CssRuleParser::parse($css),
+        ));
+    }
+
+    public function testRulesProvideTheirBody(): void
+    {
+        self::assertSame([' content:"}"; ', '.b{}'], array_column(CssRuleParser::parse('.a { content:"}"; } @media x{.b{}}'), 'body'));
     }
 
     /** @return iterable<string, array{string, list<array{0: string, 1: string}>}> */

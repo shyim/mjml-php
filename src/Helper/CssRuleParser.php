@@ -10,7 +10,7 @@ namespace MjmlPHP\Helper;
 final class CssRuleParser
 {
     /**
-     * @return list<array{prelude: string, raw: string}>
+     * @return list<array{prelude: string, body: string, raw: string}>
      */
     public static function parse(string $css): array
     {
@@ -44,6 +44,7 @@ final class CssRuleParser
             $prelude = trim(preg_replace('/\/\*[\s\S]*?\*\//', '', $prelude) ?? $prelude);
             $rules[] = [
                 'prelude' => $prelude,
+                'body' => substr($css, $delimiter + 1, $close - $delimiter - 1),
                 'raw' => trim(substr($css, $start, $close - $start + 1)),
             ];
 

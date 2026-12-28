@@ -64,8 +64,7 @@ final class TemplateTextTest extends TestCase
         );
 
         self::assertStringContainsString('<p style="color: red;">{{ unclosed</p>', $html);
-        self::assertStringContainsString('<p title="{{ a }}" style="color: red;">{% if x > 1 %}</p>', $html);
-        self::assertStringContainsString('<p style="color: red;">in</p>', $html);
+        self::assertStringContainsString('<p title="{{ a }}" style="color: red;">{% if x > 1 %}<p style="color: red;">in</p>{% endif %}</p>', $html);
         self::assertStringContainsString('<p style="color: red;">{{ b > c }}</p>', $html);
     }
 

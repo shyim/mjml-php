@@ -11,8 +11,19 @@ use MjmlPHP\Helper\CssRuleParser;
  */
 final class StyleTagPreserver
 {
-    public static function preserve(string $css): string
+    /**
+     * The rules that must stay in a style tag because they cannot be inlined.
+     *
+     * @param array<string, mixed> $options juice options that switch off single kinds of rules
+     */
+    public static function preserve(string $css, array $options = []): string
     {
+        $kinds = array_keys(array_filter([
+            'media' => $options['preserveMediaQueries'] ?? true,
+            'font-face' => $options['preserveFontFaces'] ?? true,
+            '(?:-[a-z]+-)?keyframes' => $options['preserveKeyFrames'] ?? true,
+        ]));
+        $atRules = $kinds === [] ? null : '/^@(?:' . implode('|', $kinds) . ')\b/i';
         $preserved = [];
 
         foreach (CssRuleParser::parse($css) as $rule) {
@@ -22,9 +33,13 @@ final class StyleTagPreserver
             }
 
             if (str_starts_with($prelude, '@')) {
-                if (preg_match('/^@(?:media|font-face|(?:-[a-z]+-)?keyframes)\b/i', $prelude) === 1) {
+                if ($atRules !== null && preg_match($atRules, $prelude) === 1) {
                     $preserved[] = $rule['raw'];
                 }
+                continue;
+            }
+
+            if (!($options['preservePseudos'] ?? true)) {
                 continue;
             }
 
