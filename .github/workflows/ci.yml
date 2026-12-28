@@ -123,8 +123,7 @@ jobs:
           tmpdir="$(mktemp -d)"
           mjml_bin="$RUNNER_TEMP/mjml-ref/node_modules/.bin/mjml"
           # mj-carousel gets a random id on every render; this makes it all zeros, like in the fixtures
-          echo 'Math.random = () => 0' > "$tmpdir/fixed-random.js"
-          export NODE_OPTIONS="--require $tmpdir/fixed-random.js"
+          echo "module.exports = length => '0'.repeat(length)" > "$RUNNER_TEMP/mjml-ref/node_modules/mjml-core/lib/helpers/genRandomHexString.js"
           drift=0
           # Compare after dropping the CLI `<!-- FILE: ... -->` comment and
           # normalising a trailing newline. `mjml -o` omits both; redirecting

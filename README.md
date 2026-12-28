@@ -456,8 +456,7 @@ tmpdir="$(mktemp -d)"
 (cd "$tmpdir" && npm init -y >/dev/null && npm install mjml@5.4.1 cssnano@8.0.10 postcss@8.5.35)
 
 # mj-carousel gets a random id on every render; this makes it all zeros
-echo 'Math.random = () => 0' > "$tmpdir/fixed-random.js"
-export NODE_OPTIONS="--require $tmpdir/fixed-random.js"
+echo "module.exports = length => '0'.repeat(length)" > "$tmpdir/node_modules/mjml-core/lib/helpers/genRandomHexString.js"
 for f in tests/Snapshot/Fixtures/*.mjml; do
     "$tmpdir/node_modules/.bin/mjml" "$f" --no-minify -o "${f%.mjml}.html"
     "$tmpdir/node_modules/.bin/mjml" "$f" --config.minify true --config.beautify false --config.validationLevel skip -o "${f%.mjml}.min.html"
