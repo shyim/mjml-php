@@ -32,6 +32,10 @@ All notable changes to this project will be documented in this file.
 - Outlook column pixel widths are rounded to match MJML 5.4.0 (`33.33%` of 600px is `200px`, not `199.98px`)
 
 ### Fixed
+- Template variables and non-ASCII characters in `href`, `src`, and `action` are no longer percent-encoded when inline styles or `mj-html-attributes` are used (`{{ url }}` became `%7B%7B%20url%20%7D%7D`)
+- `<`, `>`, and `&` inside template expressions in text are no longer escaped when inline styles or `mj-html-attributes` are used (`{{ $user->name }}` became `{{ $user-&gt;name }}`)
+- `ext-mbstring` and `ext-ctype` are now declared in `composer.json`; both were already required at runtime
+- Rendering time with inline styles no longer grows quadratically with email size
 - libxml errors are now properly inspected and logged
 - `ValidChildrenRule` uses cached reverse-lookup for performance
 - `composer.lock` removed from git tracking (library convention)

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MjmlPHP\Renderer\PostProcessor;
 
+use MjmlPHP\Helper\TemplateSyntax;
+
 /**
  * @internal
  */
@@ -29,8 +31,9 @@ final class CssInliner
      *
      * @param list<string> $inlineStyles Extra CSS rules to inline
      * @param array<string, mixed> $options Supported keys: `applyStyleTags` (bool), `removeStyleTags` (bool)
+     * @param list<array{prefix: string, suffix: string}> $syntaxes Template delimiters protected in text
      */
-    public static function inline(string $html, array $inlineStyles, array $options = []): string
+    public static function inline(string $html, array $inlineStyles, array $options = [], array $syntaxes = []): string
     {
         $applyStyleTags = (bool) ($options['applyStyleTags'] ?? false);
         $removeStyleTags = (bool) ($options['removeStyleTags'] ?? false);
@@ -66,16 +69,17 @@ final class CssInliner
 
         $rulesCss = ($applyStyleTags ? $styleCss : '') . $extraCss;
 
+        ['content' => $protected, 'tokens' => $expressions] = TemplateSyntax::protectText($protected, $syntaxes);
+
         $declarationCache = [];
         $originalStyleOrder = [];
         $result = NativeCssInliner::convert($protected, $rulesCss, $originalStyleOrder, $declarationCache);
         $result = InlineStyleProcessor::apply($result, $rulesCss, $options, $originalStyleOrder, $declarationCache);
+        $result = TemplateSyntax::restore($result, $expressions);
 
-        // Restore. No stashed payload contains another payload's token, so the
-        // order the placeholders are replaced in does not matter.
-        foreach ($placeholders as $token => $original) {
-            $result = str_replace($token, $original, $result);
-        }
+        // Restore. No stashed payload contains another payload's token, so a
+        // single pass of strtr() is enough and stays linear for large emails.
+        $result = strtr($result, $placeholders);
 
         if ($removeStyleTags) {
             // Conditional comments may contain their own <style> (e.g. the
@@ -102,11 +106,7 @@ final class CssInliner
                 $protectedResult,
             ) ?? $protectedResult;
 
-            foreach ($conditionalPlaceholders as $token => $original) {
-                $protectedResult = str_replace($token, $original, $protectedResult);
-            }
-
-            $result = $protectedResult;
+            $result = strtr($protectedResult, $conditionalPlaceholders);
         }
 
         return $result;

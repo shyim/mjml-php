@@ -15,6 +15,14 @@ use MjmlPHP\RenderException;
  */
 final class TemplateSyntax
 {
+    /** Delimiters of Twig, Blade, and ERB-like languages besides the defaults. */
+    private const BLOCK_SYNTAXES = [
+        ['prefix' => '{%', 'suffix' => '%}'],
+        ['prefix' => '{#', 'suffix' => '#}'],
+        ['prefix' => '{!!', 'suffix' => '!!}'],
+        ['prefix' => '<%', 'suffix' => '%>'],
+    ];
+
     /**
      * @return list<array{prefix: string, suffix: string}>
      */
@@ -84,6 +92,41 @@ final class TemplateSyntax
         }
 
         return ['content' => $content, 'tokens' => $tokens];
+    }
+
+    /**
+     * Replace template expressions in HTML text with inert placeholders, so a
+     * DOM round trip cannot escape or parse `<`, `>`, and `&` inside them.
+     *
+     * Tags and comments are skipped: a placeholder in an attribute would lose
+     * the quoting its expression needs.
+     *
+     * @param list<array{prefix: string, suffix: string}> $syntaxes Checked before the common delimiters
+     * @return array{content: string, tokens: array<string, string>}
+     */
+    public static function protectText(string $html, array $syntaxes = []): array
+    {
+        $expressions = [];
+        foreach ([...$syntaxes, ...self::defaultSyntaxes(), ...self::BLOCK_SYNTAXES] as $syntax) {
+            $prefix = preg_quote($syntax['prefix'], '~');
+            $suffix = preg_quote($syntax['suffix'], '~');
+            // An unclosed delimiter must not swallow the markup up to the next expression.
+            $expressions[] = "{$prefix}(?:(?!{$prefix}|{$suffix})[\\s\\S])*+{$suffix}";
+        }
+
+        $tokens = [];
+        $content = preg_replace_callback(
+            '~(?:<!--[\s\S]*?-->|</?[a-z](?:[^>"\']|"[^"]*"|\'[^\']*\')*+>)(*SKIP)(*FAIL)|' . implode('|', $expressions) . '~i',
+            static function (array $match) use (&$tokens): string {
+                $placeholder = 'MJMLTPL' . \count($tokens) . 'END';
+                $tokens[$placeholder] = $match[0];
+
+                return $placeholder;
+            },
+            $html,
+        );
+
+        return $content === null ? ['content' => $html, 'tokens' => []] : ['content' => $content, 'tokens' => $tokens];
     }
 
     /**

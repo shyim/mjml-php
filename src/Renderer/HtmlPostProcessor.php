@@ -27,7 +27,7 @@ final class HtmlPostProcessor
 
         $htmlAttributes = $globalContext->getHtmlAttributes();
         if ($htmlAttributes !== []) {
-            $bodyContent = HtmlAttributeApplier::apply($bodyContent, $htmlAttributes);
+            $bodyContent = HtmlAttributeApplier::apply($bodyContent, $htmlAttributes, TemplateSyntax::resolve($this->options->templateSyntax));
         }
 
         return $bodyContent;
@@ -35,9 +35,10 @@ final class HtmlPostProcessor
 
     public function finalize(string $html, GlobalContext $globalContext): string
     {
+        $syntaxes = TemplateSyntax::resolve($this->options->templateSyntax);
         $inlineStyles = $globalContext->getInlineStyles();
         if ($inlineStyles !== []) {
-            $html = CssInliner::inline($html, $inlineStyles, $this->options->juiceOptions ?? []);
+            $html = CssInliner::inline($html, $inlineStyles, $this->options->juiceOptions ?? [], $syntaxes);
         }
 
         if (str_contains($html, '<!--[if')) {
@@ -45,8 +46,6 @@ final class HtmlPostProcessor
         }
 
         $html = $this->cleanOutput($html);
-
-        $syntaxes = TemplateSyntax::resolve($this->options->templateSyntax);
 
         $shouldValidateStyles = false;
         $sanitizeContext = '';

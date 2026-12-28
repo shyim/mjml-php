@@ -74,7 +74,7 @@ final class InlineStyleProcessor
             return $html;
         }
 
-        $serialized = $document->saveHTML($htmlElement);
+        $serialized = HtmlDocumentSerializer::serialize($document, $htmlElement);
 
         return $serialized === false ? $html : $prefix . trim($serialized);
     }

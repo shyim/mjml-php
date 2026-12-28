@@ -7,8 +7,10 @@ MJML-PHP converts MJML markup into responsive HTML that works across all major e
 ## Requirements
 
 - PHP 8.2+
+- `ext-ctype`
 - `ext-dom`
 - `ext-libxml`
+- `ext-mbstring`
 
 ## Installation
 

@@ -248,4 +248,20 @@ final class CssInlinerTest extends TestCase
         $important = CssInliner::inline($html, ['.x { color: red !important; }']);
         self::assertStringContainsString('style="font-size: 0px; padding: 1px; color: red;"', $important);
     }
+
+    public function testRestoresEveryConditionalCommentInLargeDocuments(): void
+    {
+        $rows = '';
+        for ($i = 0; $i < 3000; $i++) {
+            $rows .= "<!--[if mso]><i>{$i}</i><![endif]--><p class=\"red\">{$i}</p>";
+        }
+
+        foreach ([[], ['removeStyleTags' => true]] as $options) {
+            $result = CssInliner::inline("<html><body>{$rows}</body></html>", ['.red { color: red; }'], $options);
+
+            self::assertStringNotContainsString('MJMLPHP_', $result);
+            preg_match_all('/<!--\[if mso\]><i>(\d+)<\/i><!\[endif\]--><p class="red" style="color: red;">\1<\/p>/', $result, $matches);
+            self::assertSame(array_map(strval(...), range(0, 2999)), $matches[1]);
+        }
+    }
 }
